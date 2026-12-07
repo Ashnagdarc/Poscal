@@ -52,11 +52,14 @@ html[data-font="markets"] {
     --brand: 173 58% 32%;
     --brand-foreground: 0 0% 100%;
 
-    --mint: 164 81% 67%;
+    --mint: 163 81% 67%;
     --mint-foreground: 165 43% 15%;
     --mint-soft: 163 45% 81%;
     --ink-surface: 162 23% 11%;
     --ink-surface-foreground: 270 14% 91%;
+    /* Fill for the circular ↗ affordance on MetricCard and hero headers. */
+    --chip: 130 14% 92%;
+    --chip-foreground: 162 23% 11%;
 
     --destructive: 4 72% 48%;
     --destructive-foreground: 0 0% 100%;
@@ -97,11 +100,13 @@ html[data-font="markets"] {
     --brand: 173 52% 42%;
     --brand-foreground: 160 16% 7%;
 
-    --mint: 164 81% 67%;
+    --mint: 163 81% 67%;
     --mint-foreground: 162 23% 11%;
     --mint-soft: 165 43% 21%;
     --ink-surface: 165 17% 14%;
     --ink-surface-foreground: 270 14% 91%;
+    --chip: 155 20% 17%;
+    --chip-foreground: 270 14% 91%;
 
     --destructive: 4 62% 42%;
     --destructive-foreground: 0 0% 100%;

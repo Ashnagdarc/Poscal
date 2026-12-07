@@ -343,3 +343,44 @@ confirms none of those files were modified, so the report was simply wrong.
 Every path and line number in this spec was re-checked directly against the working tree
 and reflects the state on 2026-12-07. Anyone re-deriving these citations should treat the
 survey tool's output as unverified until confirmed.
+
+## 9. Build notes
+
+### Step 2 — token layer
+
+The sweep found two contrast regressions caused by the shift, both fixed in the same
+commit: the hero card's labels were 60%-opacity text on ink, which reads as mud at the
+new field lightness, and `theme-color` was still `#ffffff`, leaving white browser chrome
+over a lavender-grey app. `theme-color` now tracks the `dark` class at boot and on
+toggle through `src/lib/theme.ts` rather than being set once.
+
+One token was added beyond the §1 table: `--chip` / `--chip-foreground`, because the
+`ArrowChip` fill of `#E7EDE8` had no variable to hold it and the rebuild is meant to stay
+token-driven.
+
+### Step 3 — primitives
+
+`HatchFill` ships as a CSS overlay component, not the SVG `<pattern>` the §1 table
+implies. Both of its named consumers — the ghost bars and the goal remainder — are
+div-based, so an SVG-only pattern would have had no caller. `GhostBarChart` is likewise
+div-based so it scales with the container without a `ResizeObserver`.
+
+### Backend reachability
+
+`.env.local` still pointed `VITE_CONVEX_URL` at `https://convex.poscalfx.com`, the frozen
+self-hosted VPS, which now returns 502. That is the state the 2026-12-07 cutover was
+supposed to retire, and it meant the dev client could not reach any backend: every
+protected route fell through to a "can't reach the server" sign-in. It now points at
+`tangible-cricket-414.eu-west-1.convex.cloud`, the deployment `AGENTS.md` names.
+
+Staging is also unreachable and `.env.staging.local` does not exist locally, so the only
+live backend is production cloud. Two consequences for this rebuild: no mutation is run
+from the dev client while styling, and the Journal, Calendar, Settings and Profile
+screens can only be screenshotted after the account holder signs in themselves in the
+simulator.
+
+### Test suite
+
+`convex/journalScaling.test.ts` and `src/MaintenanceApp.test.tsx` intermittently exceed
+the 5s default when the whole suite runs in parallel, and both pass in isolation. They
+are pre-existing timing flakes; neither asserts on markup the rebuild touches.

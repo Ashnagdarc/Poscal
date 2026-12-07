@@ -1,6 +1,6 @@
 // theme-color must travel with the `dark` class, not be set once at boot.
-const THEME_COLOR_LIGHT = "#E8E5EB";
-const THEME_COLOR_DARK = "#0F1513";
+const THEME_COLOR_LIGHT = "#E9E6EC";
+const THEME_COLOR_DARK = "#101614";
 
 export function applyTheme(dark: boolean) {
   document.documentElement.classList.toggle("dark", dark);

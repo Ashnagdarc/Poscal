@@ -64,6 +64,10 @@ export default {
           surface: "hsl(var(--ink-surface))",
           "surface-foreground": "hsl(var(--ink-surface-foreground))",
         },
+        chip: {
+          DEFAULT: "hsl(var(--chip))",
+          foreground: "hsl(var(--chip-foreground))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
