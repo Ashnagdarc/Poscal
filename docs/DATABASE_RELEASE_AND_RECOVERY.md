@@ -1,22 +1,24 @@
 # Database release and recovery policy
 
-Poscal production data lives in the self-hosted Convex deployment at
-`https://convex.poscalfx.com`. Branch testing, schema rehearsal and migration
-development must never use that deployment.
+Poscal production data lives in the Convex Cloud deployment
+`upbeat-cormorant-18` (eu-west-1, free tier) since the 2026-12-07 cutover.
+Branch testing, schema rehearsal and migration development must never use that
+deployment.
 
 ## Environment boundaries
 
 | Environment | Backend | Data | Purpose |
 | --- | --- | --- | --- |
-| Development | local Convex or a developer-only self-hosted deployment | synthetic data | normal implementation work |
-| Staging | a separate self-hosted Convex installation | synthetic or explicitly approved snapshot | release and migration rehearsal |
-| Production | `https://convex.poscalfx.com` on Openship | live user data | reviewed releases only |
-| Cloud DR standby | `helpful-sturgeon-546` in the existing `Poscalfx` project | paused; manual replace-all only | recovery only; never normal app traffic |
+| Development | local Convex or a developer-only deployment | synthetic data | normal implementation work |
+| Staging | `https://convex-staging.poscalfx.com` (self-hosted) | synthetic or explicitly approved snapshot | release and migration rehearsal |
+| Production | `https://upbeat-cormorant-18.eu-west-1.convex.cloud` on Convex Cloud | live user data | reviewed releases only |
+| Rollback source | `https://convex.poscalfx.com` (self-hosted, **frozen**) | the pre-cutover copy, untouched | rollback and read-only comparison only; never app traffic |
 
-Convex Cloud is not a normal Poscal deployment target. The repository guards
-continue to reject `*.convex.cloud` for builds, releases and application
-functions. The only exception is the dedicated data-only DR workflow, whose
-separate guard pins the source and destination exactly.
+Production is the only writable deployment. The repository guard approves
+`*.convex.cloud` only for `upbeat-cormorant-18`; builds that still point at the
+frozen self-hosted host fail, and so do deploys, imports and any non-read action
+against it. The `Convex Cloud DR refresh` workflow predates the cutover and still
+pins the frozen host as its source — treat it as stale until it is reworked.
 
 The current Openship host is not an appropriate place for another permanent
 Convex installation without a capacity change: staging should run on a separate
@@ -37,8 +39,9 @@ server so a production host outage cannot take out both environments.
 6. Merge only after review. Before a production backend release, create and
    verify a fresh off-server backup.
 7. For the approved release invocation only, set
-   `POSCAL_PRODUCTION_APPROVAL=deploy:convex.poscalfx.com`, then run
+   `POSCAL_PRODUCTION_APPROVAL=deploy:upbeat-cormorant-18`, then run
    `npm run convex:deploy:production`.
+
 8. Verify sign-in, user counts, journal reads/writes, billing access and error
    logs. Roll forward or restore using the incident flow below.
 
@@ -54,13 +57,16 @@ to Convex Cloud.
 
 ## Backup policy
 
-Production has two distinct backup needs:
+Production is Convex Cloud, so a logical export is a supported, non-destructive
+operation there — unlike the single-node SQLite backend, where a long export read
+blocks writers and has repeatedly taken the service down. Production has two
+distinct backup needs:
 
-1. **Infrastructure recovery:** Openship snapshots the Convex backend's
-   persistent volumes to the private `r2-poscal-backups` destination.
-2. **Portable data recovery:** a Convex logical export can be imported into a
-   separate compatible deployment. Logical exports must include Convex file
-   storage where it is used.
+1. **Portable data recovery:** `npx convex export --include-file-storage` against
+   `upbeat-cormorant-18`, stored off-instances. This is the live backup path.
+2. **Infrastructure recovery (legacy):** Openship still snapshots the frozen
+   self-hosted volumes to the private `r2-poscal-backups` destination. That copy
+   is the pre-cutover state and stops advancing on the day of the flip.
 
 The Openship volume policy must be enabled with:
 
@@ -75,30 +81,49 @@ only after the newest run is `Succeeded`, has a non-zero archive size, and the
 R2 destination verification is current. At least two successful copies must
 remain after any manual deletion.
 
-## Convex Cloud DR refresh
+## Cutover provenance (2026-12-07)
 
-The `Convex Cloud DR refresh` GitHub Actions workflow is manual. The scheduled
-copy is paused because the Convex team that owns `helpful-sturgeon-546` exceeded
-its free-plan database allowance and Convex disabled the Cloud projects. A
-replace-all import would add more database I/O. Run it only after that team is
-back within its plan limits, and only by changing `POSCAL_CLOUD_DR_IMPORT` from
-`paused` to `run` for that dispatch. The job exports the self-hosted production
-data and file storage directly to an ephemeral GitHub runner, validates the ZIP,
-imports it atomically with `--replace-all` into `helpful-sturgeon-546`, and
-compares critical table counts. The ZIP is never uploaded as a GitHub artifact
-and is deleted from the runner after the job.
+`upbeat-cormorant-18` was loaded from a per-table dump of the frozen backend
+(`scripts/poscal-convex-dump.mjs`), normalised to the exact number encoding
+`convex export` uses (`scripts/poscal-convex-normalize-dump.mjs`, proven
+byte-identical against the 2026-10-19 official export), then assembled by
+`scripts/poscal-convex-build-import-archive.mjs`, which reuses the table ids pinned
+in that archive. The import ran **before** `convex deploy`, because table ids are
+allocated at import time and a deployment that already has functions assigns those
+same ids to different tables.
+
+- 40 tables / 19,299 rows / 41 file-storage blobs; users 850 = authAccounts 850 =
+  profiles 850.
+- `notificationQueue` (103,870 stale rows) was deliberately left out: the deployed
+  one-minute queue processor would otherwise have emailed and pushed real users
+  stale data the moment functions landed.
+- Never build an archive from raw `convex data` or `--inline-query` output. That
+  printer renders a whole-number float64 as a bare integer, which imports as int64.
+  Normalise first, then verify with `typeof` — int64 surfaces as `bigint`.
+- Stored avatar URLs were repointed by `storageHostMigration:rewriteStorageHosts`.
+  58 of them referenced `helpful-sturgeon-546`, a standby Convex had disabled, so
+  those avatars were already serving 400s in production.
+
+## Standby and DR refresh
+
+The `Convex Cloud DR refresh` workflow predates the cutover: it pins the frozen
+self-hosted host as its source and `helpful-sturgeon-546` as its destination, and
+the scheduled copy is paused because the owning Convex team exceeded its free-plan
+database allowance. It does not back up current production and must not be
+described as doing so until it is re-pointed at `upbeat-cormorant-18`.
 
 Required GitHub Actions secrets:
 
-- `POSCAL_SELF_HOSTED_CONVEX_ADMIN_KEY`: the self-hosted production admin key;
-- `POSCAL_CLOUD_DR_DEPLOY_KEY`: a key scoped to `helpful-sturgeon-546` with only
-  data view and backup import access.
+- `POSCAL_SELF_HOSTED_CONVEX_ADMIN_KEY`: the self-hosted admin key;
+- `POSCAL_CLOUD_DR_DEPLOY_KEY`: a key scoped to the standby with only data view and
+  backup import access.
 
-The workflow deliberately does not deploy Convex functions or environment
-variables to Cloud. This prevents scheduled jobs, email, notification and
-billing side effects while the standby is being refreshed. A failover requires
-a reviewed runbook step to deploy the matching code and secrets, switch routing,
-and preserve the single-writer rule.
+A standby must never hold send-capable secrets while it has deployed functions:
+`convex/crons.ts` registers six jobs at 1–15 minute intervals covering email, push
+and Pro billing, and the optional-background-work switch does not gate the
+notification sender or payments. Keep a refreshed standby data-only, and add
+`BREVO_API_KEY` / `VAPID_PRIVATE_KEY` only during an approved failover that also
+switches routing and preserves the single-writer rule.
 
 ## Verification and restore drills
 
@@ -126,11 +151,14 @@ four-hour recovery time once the restore drill is automated and proven.
    not contain either.
 6. Re-enable traffic gradually and monitor errors, authentication and writes.
 
-## Cloud failover limitation
+## Failover limitation
 
 Periodic export/import is a backup and standby refresh, not live replication.
 Running two writable Convex deployments would create divergent IDs, auth state,
-scheduled jobs and application data. Poscal therefore has one writable
-production deployment. A future managed-cloud failover requires an explicit
-architecture change, tested cutover routing and a single-writer procedure; it
-must not be described as automatic sync until those are implemented and tested.
+scheduled jobs and application data. Poscal therefore has one writable production
+deployment, and the frozen self-hosted backend is a static pre-cutover copy rather
+than a hot standby: rolling back to it loses every write made after the flip and
+needs the matching code, environment variables and frontend URLs moved with it. A
+future managed-cloud failover requires an explicit architecture change, tested
+cutover routing and a single-writer procedure; it must not be described as
+automatic sync until those are implemented and tested.

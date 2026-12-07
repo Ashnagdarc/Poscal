@@ -1,7 +1,14 @@
 import { pathToFileURL } from "node:url";
 
-const PRODUCTION_URL = "https://convex.poscalfx.com";
-const CLOUD_HOST_SUFFIX = ".convex.cloud";
+// Cutover 2026-12-07: production moved from self-hosted Convex on the Openship VPS to
+// Convex Cloud (eu-west-1). The old backend keeps its data untouched as the rollback
+// source, so it stays reachable for read-only verification but must never receive code.
+export const PRODUCTION_DEPLOYMENT = "upbeat-cormorant-18";
+export const PRODUCTION_URL = `https://${PRODUCTION_DEPLOYMENT}.eu-west-1.convex.cloud`;
+export const PRODUCTION_SITE_URL = `https://${PRODUCTION_DEPLOYMENT}.eu-west-1.convex.site`;
+export const LEGACY_SELF_HOSTED_URL = "https://convex.poscalfx.com";
+
+const READ_ONLY_ACTIONS = new Set(["export", "run"]);
 
 const normalizeUrl = (value) => {
   const url = new URL(value);
@@ -21,11 +28,16 @@ const readOption = (args, name) => {
   return value;
 };
 
-export const assertConvexTarget = ({
-  action,
-  target,
-  env = process.env,
-}) => {
+// `CONVEX_DEPLOY_KEY` is "<type>:<deployment>|<secret>", `CONVEX_DEPLOYMENT` "<type>:<deployment>".
+const cloudDeployment = (env) => {
+  const raw = (env.CONVEX_DEPLOY_KEY ?? env.CONVEX_DEPLOYMENT ?? "").trim();
+  if (!raw) return "";
+  return raw.split("|")[0].split(":").pop() ?? "";
+};
+
+const selfHostedUrl = (env) => env.CONVEX_SELF_HOSTED_URL?.trim() ?? "";
+
+export const assertConvexTarget = ({ action, target, env = process.env }) => {
   if (!new Set(["build", "deploy", "export", "import", "run"]).has(action)) {
     throw new Error(`Unsupported Convex action: ${action}`);
   }
@@ -33,58 +45,93 @@ export const assertConvexTarget = ({
     throw new Error(`Unsupported Convex target: ${target}`);
   }
 
-  const rawUrl = action === "build"
-    ? env.VITE_CONVEX_URL
-    : env.CONVEX_SELF_HOSTED_URL;
-  if (!rawUrl?.trim()) {
-    throw new Error(
-      action === "build"
-        ? "VITE_CONVEX_URL is required"
-        : "CONVEX_SELF_HOSTED_URL is required",
-    );
+  if (action === "build") {
+    const url = env.VITE_CONVEX_URL?.trim();
+    if (!url) throw new Error("VITE_CONVEX_URL is required");
+    if (normalizeUrl(url) === LEGACY_SELF_HOSTED_URL) {
+      throw new Error(
+        `${LEGACY_SELF_HOSTED_URL} is the frozen rollback backend; build against ${PRODUCTION_URL}`,
+      );
+    }
+    if (target === "production") {
+      if (normalizeUrl(url) !== PRODUCTION_URL) {
+        throw new Error(`Production build must target ${PRODUCTION_URL}`);
+      }
+      const site = env.VITE_CONVEX_SITE_URL?.trim();
+      if (site && normalizeUrl(site) !== PRODUCTION_SITE_URL) {
+        throw new Error(`Production build must target site ${PRODUCTION_SITE_URL}`);
+      }
+      return { action, target, url: normalizeUrl(url) };
+    }
+    if (normalizeUrl(url) === PRODUCTION_URL) {
+      throw new Error(`${target} must never target the production Convex deployment`);
+    }
+    return { action, target, url: normalizeUrl(url) };
   }
 
-  const url = normalizeUrl(rawUrl.trim());
-  const hostname = new URL(url).hostname.toLowerCase();
-  if (hostname.endsWith(CLOUD_HOST_SUFFIX)) {
-    throw new Error("Convex Cloud targets are prohibited for Poscal");
+  const deployment = cloudDeployment(env);
+  if (deployment) {
+    if (target === "production" && deployment !== PRODUCTION_DEPLOYMENT) {
+      throw new Error(
+        `Production ${action} must target ${PRODUCTION_DEPLOYMENT}, got ${deployment}`,
+      );
+    }
+    if (target !== "production" && deployment === PRODUCTION_DEPLOYMENT) {
+      throw new Error(`${target} must never target the production Convex deployment`);
+    }
+    if (target === "production") {
+      const expected = `${action}:${PRODUCTION_DEPLOYMENT}`;
+      if (env.POSCAL_PRODUCTION_APPROVAL !== expected) {
+        throw new Error(`Production ${action} requires POSCAL_PRODUCTION_APPROVAL=${expected}`);
+      }
+    }
+    return { action, target, url: `cloud:${deployment}` };
   }
 
-  if (target === "production" && url !== PRODUCTION_URL) {
-    throw new Error(`Production must target ${PRODUCTION_URL}`);
-  }
-  if (target !== "production" && url === PRODUCTION_URL) {
+  const url = selfHostedUrl(env);
+  if (!url) throw new Error("CONVEX_DEPLOY_KEY or CONVEX_SELF_HOSTED_URL is required");
+  if (normalizeUrl(url) === PRODUCTION_URL) {
     throw new Error(`${target} must never target the production Convex deployment`);
   }
-
+  if (normalizeUrl(url) === LEGACY_SELF_HOSTED_URL) {
+    // Rollback source: it keeps its data, and stays readable for backups and
+    // comparison, but it must never receive code or imported rows again.
+    if (target !== "production") {
+      throw new Error(`${target} must never target the frozen self-hosted production backend`);
+    }
+    if (!READ_ONLY_ACTIONS.has(action)) {
+      throw new Error(
+        `The self-hosted backend is frozen: ${action} against ${LEGACY_SELF_HOSTED_URL} is prohibited`,
+      );
+    }
+    if (!env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim()) {
+      throw new Error("CONVEX_SELF_HOSTED_ADMIN_KEY is required");
+    }
+    const expected = `${action}:${new URL(url).hostname}`;
+    if (env.POSCAL_PRODUCTION_APPROVAL !== expected) {
+      throw new Error(`Production ${action} requires POSCAL_PRODUCTION_APPROVAL=${expected}`);
+    }
+    return { action, target, url: normalizeUrl(url) };
+  }
+  if (!env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim()) {
+    throw new Error("CONVEX_SELF_HOSTED_ADMIN_KEY is required");
+  }
   if (target === "staging") {
     const configuredStagingUrl = env.POSCAL_STAGING_CONVEX_URL?.trim();
     if (configuredStagingUrl) {
-      if (url !== normalizeUrl(configuredStagingUrl)) {
+      if (normalizeUrl(url) !== normalizeUrl(configuredStagingUrl)) {
         throw new Error("Staging target does not match POSCAL_STAGING_CONVEX_URL");
       }
-    } else if (!hostname.includes("staging")) {
+    } else if (!new URL(url).hostname.toLowerCase().includes("staging")) {
       throw new Error(
         "Staging hostname must contain 'staging' or match POSCAL_STAGING_CONVEX_URL",
       );
     }
   }
-
-  if (action !== "build") {
-    if (!env.CONVEX_SELF_HOSTED_ADMIN_KEY?.trim()) {
-      throw new Error("CONVEX_SELF_HOSTED_ADMIN_KEY is required");
-    }
-    if (target === "production") {
-      const expected = `${action}:${new URL(PRODUCTION_URL).hostname}`;
-      if (env.POSCAL_PRODUCTION_APPROVAL !== expected) {
-        throw new Error(
-          `Production ${action} requires POSCAL_PRODUCTION_APPROVAL=${expected}`,
-        );
-      }
-    }
+  if (target === "production") {
+    throw new Error(`Production ${action} must target ${PRODUCTION_DEPLOYMENT} on Convex Cloud`);
   }
-
-  return { action, target, url };
+  return { action, target, url: normalizeUrl(url) };
 };
 
 const main = () => {

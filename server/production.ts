@@ -25,18 +25,21 @@ const MIME: Record<string, string> = {
 const convexCloud =
   process.env.VITE_CONVEX_URL?.trim() ||
   process.env.CONVEX_URL?.trim() ||
-  "https://convex.poscalfx.com";
+  "https://upbeat-cormorant-18.eu-west-1.convex.cloud";
 const convexSite =
   process.env.VITE_CONVEX_SITE_URL?.trim() ||
   process.env.CONVEX_SITE_URL?.trim() ||
-  "https://convex-http.poscalfx.com";
+  "https://upbeat-cormorant-18.eu-west-1.convex.site";
+// The frozen self-hosted backend stays warm as the rollback source, so avatars that were
+// never rewritten to the cloud host still render. Read-only: it is not a connect-src origin.
+const legacyStorage = "https://convex.poscalfx.com";
 const convexWs = convexCloud.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
 
 const csp = [
   "default-src 'self'",
   "script-src 'self' 'sha256-owAtiryeeynyETMCxJ9glbgLtzEawuKtrpDGb4kgkiU=' https://www.googletagmanager.com https://storage.googleapis.com",
   `connect-src 'self' ${convexCloud} ${convexWs} ${convexSite} https://api.frankfurter.dev https://open.er-api.com https://www.google-analytics.com https://analytics.google.com https://*.r2.cloudflarestorage.com https://fcm.googleapis.com https://*.googleapis.com https://updates.push.services.mozilla.com https://*.push.apple.com https://web.push.apple.com`,
-  `img-src 'self' data: blob: ${convexCloud} https://www.googletagmanager.com https://www.google-analytics.com https://*.r2.cloudflarestorage.com`,
+  `img-src 'self' data: blob: ${convexCloud} ${legacyStorage} https://www.googletagmanager.com https://www.google-analytics.com https://*.r2.cloudflarestorage.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com data:",
   "frame-ancestors 'none'",
