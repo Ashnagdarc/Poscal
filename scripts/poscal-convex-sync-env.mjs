@@ -27,7 +27,7 @@ const only = arg("--only", "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-const rewriteTarget = arg("--rewrite-target", "https://upbeat-cormorant-18.eu-west-1.convex.site");
+const rewriteTarget = arg("--rewrite-target", "https://tangible-cricket-414.eu-west-1.convex.site");
 const rewriteOld = arg("--rewrite-old", "https://convex-http.poscalfx.com");
 // PRO_APP_ORIGIN is the user-facing app origin, not the backend, so it must not be rewritten.
 const NO_REWRITE = new Set(["PRO_APP_ORIGIN", "JWKS", "JWT_PRIVATE_KEY", "VAPID_SUBJECT"]);

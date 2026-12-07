@@ -20,12 +20,12 @@ distinguish proposed improvements from deployed behavior.
 
 - Frontend: Vercel and/or Openship **Poscal** project.
 - Backend + database: **Convex Cloud (free tier), eu-west-1** since the 2026-12-07
-  cutover — deployment `upbeat-cormorant-18`
-  (`https://upbeat-cormorant-18.eu-west-1.convex.cloud` /
-  `https://upbeat-cormorant-18.eu-west-1.convex.site`).
+  cutover — deployment `tangible-cricket-414`
+  (`https://tangible-cricket-414.eu-west-1.convex.cloud` /
+  `https://tangible-cricket-414.eu-west-1.convex.site`).
 - Deploy functions with `npm run convex:deploy:production`, which reads the gitignored
   `.env.convex-cloud-prod` (`CONVEX_DEPLOY_KEY`) and requires
-  `POSCAL_PRODUCTION_APPROVAL=deploy:upbeat-cormorant-18`.
+  `POSCAL_PRODUCTION_APPROVAL=deploy:tangible-cricket-414`.
 - The old **self-hosted Convex on Openship VPS** (`https://convex.poscalfx.com` /
   `https://convex-http.poscalfx.com`) is **frozen**: it keeps its data untouched as the
   rollback source, so never deploy functions to it, import into it, or point a frontend

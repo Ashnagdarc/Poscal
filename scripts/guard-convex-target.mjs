@@ -3,7 +3,7 @@ import { pathToFileURL } from "node:url";
 // Cutover 2026-12-07: production moved from self-hosted Convex on the Openship VPS to
 // Convex Cloud (eu-west-1). The old backend keeps its data untouched as the rollback
 // source, so it stays reachable for read-only verification but must never receive code.
-export const PRODUCTION_DEPLOYMENT = "upbeat-cormorant-18";
+export const PRODUCTION_DEPLOYMENT = "tangible-cricket-414";
 export const PRODUCTION_URL = `https://${PRODUCTION_DEPLOYMENT}.eu-west-1.convex.cloud`;
 export const PRODUCTION_SITE_URL = `https://${PRODUCTION_DEPLOYMENT}.eu-west-1.convex.site`;
 export const LEGACY_SELF_HOSTED_URL = "https://convex.poscalfx.com";

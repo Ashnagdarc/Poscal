@@ -25,11 +25,11 @@ const MIME: Record<string, string> = {
 const convexCloud =
   process.env.VITE_CONVEX_URL?.trim() ||
   process.env.CONVEX_URL?.trim() ||
-  "https://upbeat-cormorant-18.eu-west-1.convex.cloud";
+  "https://tangible-cricket-414.eu-west-1.convex.cloud";
 const convexSite =
   process.env.VITE_CONVEX_SITE_URL?.trim() ||
   process.env.CONVEX_SITE_URL?.trim() ||
-  "https://upbeat-cormorant-18.eu-west-1.convex.site";
+  "https://tangible-cricket-414.eu-west-1.convex.site";
 // The frozen self-hosted backend stays warm as the rollback source, so avatars that were
 // never rewritten to the cloud host still render. Read-only: it is not a connect-src origin.
 const legacyStorage = "https://convex.poscalfx.com";

@@ -1,7 +1,7 @@
 # Database release and recovery policy
 
 Poscal production data lives in the Convex Cloud deployment
-`upbeat-cormorant-18` (eu-west-1, free tier) since the 2026-12-07 cutover.
+`tangible-cricket-414` (eu-west-1, free tier) since the 2026-12-07 cutover.
 Branch testing, schema rehearsal and migration development must never use that
 deployment.
 
@@ -11,11 +11,11 @@ deployment.
 | --- | --- | --- | --- |
 | Development | local Convex or a developer-only deployment | synthetic data | normal implementation work |
 | Staging | `https://convex-staging.poscalfx.com` (self-hosted) | synthetic or explicitly approved snapshot | release and migration rehearsal |
-| Production | `https://upbeat-cormorant-18.eu-west-1.convex.cloud` on Convex Cloud | live user data | reviewed releases only |
+| Production | `https://tangible-cricket-414.eu-west-1.convex.cloud` on Convex Cloud | live user data | reviewed releases only |
 | Rollback source | `https://convex.poscalfx.com` (self-hosted, **frozen**) | the pre-cutover copy, untouched | rollback and read-only comparison only; never app traffic |
 
 Production is the only writable deployment. The repository guard approves
-`*.convex.cloud` only for `upbeat-cormorant-18`; builds that still point at the
+`*.convex.cloud` only for `tangible-cricket-414`; builds that still point at the
 frozen self-hosted host fail, and so do deploys, imports and any non-read action
 against it. The `Convex Cloud DR refresh` workflow predates the cutover and still
 pins the frozen host as its source — treat it as stale until it is reworked.
@@ -39,7 +39,7 @@ server so a production host outage cannot take out both environments.
 6. Merge only after review. Before a production backend release, create and
    verify a fresh off-server backup.
 7. For the approved release invocation only, set
-   `POSCAL_PRODUCTION_APPROVAL=deploy:upbeat-cormorant-18`, then run
+   `POSCAL_PRODUCTION_APPROVAL=deploy:tangible-cricket-414`, then run
    `npm run convex:deploy:production`.
 
 8. Verify sign-in, user counts, journal reads/writes, billing access and error
@@ -63,7 +63,7 @@ blocks writers and has repeatedly taken the service down. Production has two
 distinct backup needs:
 
 1. **Portable data recovery:** `npx convex export --include-file-storage` against
-   `upbeat-cormorant-18`, stored off-instances. This is the live backup path.
+   `tangible-cricket-414`, stored off-instances. This is the live backup path.
 2. **Infrastructure recovery (legacy):** Openship still snapshots the frozen
    self-hosted volumes to the private `r2-poscal-backups` destination. That copy
    is the pre-cutover state and stops advancing on the day of the flip.
@@ -83,7 +83,7 @@ remain after any manual deletion.
 
 ## Cutover provenance (2026-12-07)
 
-`upbeat-cormorant-18` was loaded from a per-table dump of the frozen backend
+`tangible-cricket-414` was loaded from a per-table dump of the frozen backend
 (`scripts/poscal-convex-dump.mjs`), normalised to the exact number encoding
 `convex export` uses (`scripts/poscal-convex-normalize-dump.mjs`, proven
 byte-identical against the 2026-10-19 official export), then assembled by
@@ -110,7 +110,7 @@ The `Convex Cloud DR refresh` workflow predates the cutover: it pins the frozen
 self-hosted host as its source and `helpful-sturgeon-546` as its destination, and
 the scheduled copy is paused because the owning Convex team exceeded its free-plan
 database allowance. It does not back up current production and must not be
-described as doing so until it is re-pointed at `upbeat-cormorant-18`.
+described as doing so until it is re-pointed at `tangible-cricket-414`.
 
 Required GitHub Actions secrets:
 
