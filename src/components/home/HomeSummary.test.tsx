@@ -100,6 +100,15 @@ describe("HomeSummary", () => {
     expect(screen.queryByText(/vs Nov/)).not.toBeInTheDocument();
   });
 
+  it("keeps the trend when the deployed calendar reports profit without a count", () => {
+    series.months = [month("Jul", 1017.05, 0), month("Aug", 1326.25, 0)];
+    renderSummary();
+
+    expect(screen.getByText("Aug · Net profit")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Journal/ })).toHaveTextContent("Open");
+    expect(screen.queryByText(/0 trades/)).not.toBeInTheDocument();
+  });
+
   it("counts closed trades across the whole window", () => {
     series.months = [month("Oct", 310.9, 4), month("Nov", 0, 0), month("Dec", 0, 0)];
     renderSummary();

@@ -70,6 +70,15 @@ export function GhostBarChart({
                     }}
                   >
                     {!isCurrent ? <HatchFill /> : null}
+                    {isCurrent ? (
+                      <span
+                        aria-hidden
+                        className={cn(
+                          "absolute inset-x-0 h-[24%] min-h-2 bg-mint",
+                          negative ? "bottom-0 rounded-b-md" : "top-0 rounded-t-md",
+                        )}
+                      />
+                    ) : null}
                   </div>
                 ) : null}
               </div>

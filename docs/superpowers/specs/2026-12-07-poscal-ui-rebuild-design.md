@@ -124,13 +124,21 @@ Both restyled, neither re-routed.
 The summary from reference screen 1 is Home's whole content; the calculator keeps its
 own page and its result-first hero.
 
+Home is the reference's two tones: the light field carries the chrome, greeting and
+trend, and a full-bleed ink block below carries the shortcut tiles.
+
+- Chrome is the reference's, not `PageHeader`: avatar at the left, calendar and bell
+  circles at the right, no title text — the greeting is the page's `h1`. The bell only
+  appears when signed in, because `/notifications` is protected.
+
 - Greeting, avatar and sign-in buttons. First name uses the idiom already at
   `src/components/ProCheckout.tsx:162` (`full_name` split, trimmed, capped).
 - `GhostBarChart` of the last six months of net P&L.
 - Current-month net profit plus the delta against last month.
 - Monthly goal bar.
-- Two `MetricCard`s: Position size (routes to `/calculator`) and Journal (routes to
-  `/journal` with a live trade count).
+- Two `MetricCard`s on the ink block (`tone="ink"`): Position size (routes to
+  `/calculator`) and Journal (routes to `/journal` with a live trade count, falling
+  back to an action label whenever the window has profit but no count to show).
 - States with no numbers: signed out, no account yet, and no closed trades each show
   one quiet prompt card instead of a chart of zeros.
 - The calculator itself is restyled onto `HeroCard`, `PillGroup` and `MetricCard`. Its
