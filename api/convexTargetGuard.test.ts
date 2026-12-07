@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
-const CLOUD = "https://upbeat-cormorant-18.eu-west-1.convex.cloud";
-const CLOUD_SITE = "https://upbeat-cormorant-18.eu-west-1.convex.site";
-const DEPLOYMENT = "upbeat-cormorant-18";
+const CLOUD = "https://tangible-cricket-414.eu-west-1.convex.cloud";
+const CLOUD_SITE = "https://tangible-cricket-414.eu-west-1.convex.site";
+const DEPLOYMENT = "tangible-cricket-414";
 const SELF_HOSTED = "https://convex.poscalfx.com";
 
 const runGuard = (

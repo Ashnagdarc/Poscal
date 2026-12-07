@@ -53,6 +53,7 @@ import type * as proPayments from "../proPayments.js";
 import type * as profiles from "../profiles.js";
 import type * as progressSessions from "../progressSessions.js";
 import type * as status from "../status.js";
+import type * as storageHostMigration from "../storageHostMigration.js";
 import type * as tradeJournalAttachments from "../tradeJournalAttachments.js";
 import type * as tradingJournal from "../tradingJournal.js";
 import type * as tradingJournals from "../tradingJournals.js";
@@ -112,6 +113,7 @@ declare const fullApi: ApiFromModules<{
   profiles: typeof profiles;
   progressSessions: typeof progressSessions;
   status: typeof status;
+  storageHostMigration: typeof storageHostMigration;
   tradeJournalAttachments: typeof tradeJournalAttachments;
   tradingJournal: typeof tradingJournal;
   tradingJournals: typeof tradingJournals;
