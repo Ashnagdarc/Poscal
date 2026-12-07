@@ -16,7 +16,12 @@ import { LogTradeChoiceSheet } from "@/components/journal/LogTradeChoiceSheet";
 import { ManualTradeSheet } from "@/components/journal/ManualTradeSheet";
 import { ResultsCalendar, ResultsLegend } from "@/components/journal/ResultsCalendar";
 import { PageHeader } from "@/components/PageHeader";
+import { ArrowChip } from "@/components/ui/arrow-chip";
+import { MetricCard } from "@/components/ui/metric-card";
+import { PillGroup } from "@/components/ui/pill-group";
+import { HeroCard } from "@/components/poscal/hero-card";
 import { useAuth } from "@/contexts/AuthContext";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import { useJournal } from "@/contexts/JournalContext";
 import { useActionError } from "@/contexts/ActionErrorContext";
 import { useJournalCalendar } from "@/hooks/queries/use-journal-calendar";
@@ -35,7 +40,8 @@ import {
   toDateKey,
 } from "@/lib/historyResults";
 import { journalCalendarLabel } from "@/lib/journalCalendar";
-import { toDateKeyInTimeZone } from "@/lib/journalAnalytics";
+import { formatJournalMoney, formatJournalPercent, toDateKeyInTimeZone } from "@/lib/journalAnalytics";
+import type { JournalTradeStatsSnapshot } from "@/hooks/queries/use-journal-trade-stats";
 import type { JournalTrade } from "@/lib/convexJournal";
 import { preferencesApi } from "@/lib/api";
 import {
@@ -60,11 +66,63 @@ const formatPnl = (value: number | null | undefined) => {
   })}`;
 };
 
+const PAGE_SECTIONS = [
+  { value: "today", label: "Today" },
+  { value: "trades", label: "Trades" },
+  { value: "notebook", label: "Notebook" },
+] as const;
+
+type PageSection = (typeof PAGE_SECTIONS)[number]["value"];
+
+const JournalSummary = ({
+  stats,
+  currencySymbol,
+}: {
+  stats: JournalTradeStatsSnapshot | null | undefined;
+  currencySymbol: string;
+}) => {
+  if (!stats || stats.closedTrades === 0) return null;
+
+  const winRate = stats.closedWithPnl > 0 ? (stats.wins / stats.closedWithPnl) * 100 : 0;
+  const month = new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric" }).format(
+    new Date(),
+  );
+
+  return (
+    <div className="space-y-3">
+      <div className="grid grid-cols-2 gap-3">
+        <MetricCard label="Closed trades" value={String(stats.closedTrades)} />
+        <MetricCard label="Win rate" value={formatJournalPercent(winRate)} />
+      </div>
+
+      <div className="relative space-y-3">
+        <HeroCard
+          tone="mint"
+          label="Gross profit"
+          value={formatJournalMoney(stats.grossProfit, currencySymbol)}
+          hint={`${stats.wins} winning trade${stats.wins === 1 ? "" : "s"} · ${month}`}
+        />
+        <ArrowChip
+          label="Gross profit to net profit"
+          className="absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-1/2 ring-4 ring-background"
+        />
+        <HeroCard
+          tone="ink"
+          label="Net profit"
+          value={formatJournalMoney(stats.totalPnl, currencySymbol)}
+          hint={`${formatJournalMoney(-stats.grossLoss, currencySymbol)} loss · ${stats.losses} losing trade${stats.losses === 1 ? "" : "s"}`}
+        />
+      </div>
+    </div>
+  );
+};
+
 const Journal = () => {
   const navigate = useNavigate();
   const { hasPro, usage } = useSubscription();
   const openPro = useProPaywall();
   const { user } = useAuth();
+  const { currency } = useCurrency();
   const { showErrorFromUnknown } = useActionError();
   const {
     activeJournal,
@@ -72,7 +130,7 @@ const Journal = () => {
     isLoading: isJournalsLoading,
   } = useJournal();
 
-  const [pageSection, setPageSection] = useState<"today" | "trades" | "notebook">("today");
+  const [pageSection, setPageSection] = useState<PageSection>("today");
   const [journalTab, setJournalTab] = useState<JournalTab>("overview");
   const [calendarMonth, setCalendarMonth] = useState(() => startOfDay(new Date()));
   const [isLogTradeChooserOpen, setIsLogTradeChooserOpen] = useState(false);
@@ -279,30 +337,14 @@ const Journal = () => {
               <JournalSwitcher />
             </div>
 
-            <section className="mb-4 rounded-2xl bg-secondary p-2" data-tour-id="journal-tabs">
-              <div className="grid grid-cols-3 gap-2">
-                {(
-                  [
-                    { id: "today", label: "Today" },
-                    { id: "trades", label: "Trades" },
-                    { id: "notebook", label: "Notebook" },
-                  ] as const
-                ).map((section) => (
-                  <button
-                    key={section.id}
-                    type="button"
-                    onClick={() => setPageSection(section.id)}
-                    className={`h-11 rounded-xl text-sm font-semibold transition active:scale-[0.98] ${
-                      pageSection === section.id
-                        ? "bg-background text-foreground"
-                        : "text-muted-foreground"
-                    }`}
-                  >
-                    {section.label}
-                  </button>
-                ))}
-              </div>
-            </section>
+            <div className="mb-4 flex justify-center" data-tour-id="journal-tabs">
+              <PillGroup<PageSection>
+                options={PAGE_SECTIONS}
+                value={pageSection}
+                onChange={setPageSection}
+                ariaLabel="Journal section"
+              />
+            </div>
 
             {pageSection === "today" ? (
               <div className="space-y-4 animate-slide-up">
@@ -314,6 +356,8 @@ const Journal = () => {
                   <Plus className="h-4 w-4" />
                   Log Trade
                 </button>
+
+                <JournalSummary stats={serverTradeStats} currencySymbol={currency.symbol} />
 
                 <section className="grid grid-cols-2 gap-3 rounded-2xl bg-secondary p-4">
                   <div>

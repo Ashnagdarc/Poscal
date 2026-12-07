@@ -14,7 +14,7 @@ export function PillGroup<T extends string>({
   ariaLabel,
   className,
 }: {
-  options: PillOption<T>[];
+  options: readonly PillOption<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;

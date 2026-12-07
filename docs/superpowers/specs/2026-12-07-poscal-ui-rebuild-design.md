@@ -398,3 +398,13 @@ guest-lock behaviour are unchanged.
 
 `PageHeader` only drops `truncate` from the title, so a two-line greeting can wrap, and
 moves to the `-0.02em` tracking §1 specifies.
+
+### Step 5 — Journal
+
+The Today section now opens with a `MetricCard` pair (closed trades, win rate), then a
+mint `HeroCard` for gross profit and an ink `HeroCard` for net profit, bridged by an
+`ArrowChip` pinned to the seam. The Today / Trades / Notebook grid became a `PillGroup`.
+
+The summary hides entirely when the journal has no closed trades, so a new journal does
+not render a screen of zeros. Win rate uses the existing `closedWithPnl` denominator, not
+`closedTrades`, so breakeven and unpriced trades do not distort it.
