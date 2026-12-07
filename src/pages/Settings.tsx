@@ -26,6 +26,7 @@ import { useAppFont } from "@/contexts/useAppFont";
 import { useCurrency, ACCOUNT_CURRENCIES } from "@/contexts/CurrencyContext";
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { PageHeader } from "@/components/PageHeader";
+import { PillGroup, type PillOption } from "@/components/ui/pill-group";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { UserAvatar } from "@/components/UserAvatar";
 import { Badge } from "@/components/ui/badge";
@@ -63,6 +64,14 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   }
   return message;
 };
+
+/** `string`, not a literal union, so the persisted preference can be any saved value. */
+const RISK_PRESET_OPTIONS: PillOption<string>[] = [
+  { value: "0.5", label: "0.5%" },
+  { value: "1", label: "1%" },
+  { value: "2", label: "2%" },
+  { value: "3", label: "3%" },
+];
 
 const Settings = () => {
   const navigate = useNavigate();
@@ -325,7 +334,7 @@ const Settings = () => {
             <button
               type="button"
               onClick={() => navigate("/profile")}
-              className="group w-full overflow-hidden rounded-2xl border border-border/50 bg-secondary/50 text-left transition-all active:scale-[0.99] hover:bg-secondary/70"
+              className="group w-full overflow-hidden rounded-[1.75rem] bg-card text-left shadow-soft transition-all active:scale-[0.99] hover:bg-card/80"
             >
               <div className="flex items-center gap-4 px-5 py-5">
                 <UserAvatar
@@ -467,7 +476,7 @@ const Settings = () => {
         {isAdmin && (
           <section>
             <SettingsSection title="Admin" />
-            <SettingsGroup className="border-brand/20">
+            <SettingsGroup>
               <SettingsRow
                 icon={<Megaphone className="h-4 w-4 text-brand" />}
                 iconClassName="bg-brand/10"
@@ -539,8 +548,8 @@ const Settings = () => {
                             className={cn(
                               "rounded-xl border p-3 text-left transition-all",
                               isActive
-                                ? "border-brand bg-brand text-brand-foreground"
-                                : "border-border bg-secondary/50 hover:border-foreground/20",
+                                ? "border-transparent bg-primary text-primary-foreground"
+                                : "border-border bg-background text-foreground hover:border-foreground/20",
                               isSavingFont && "opacity-70",
                             )}
                           >
@@ -631,8 +640,8 @@ const Settings = () => {
                         className={cn(
                           "rounded-xl border p-3 text-left transition-all",
                           currency.code === curr.code
-                            ? "border-brand bg-brand text-brand-foreground"
-                            : "border-border bg-secondary/50 hover:border-foreground/20",
+                            ? "border-transparent bg-primary text-primary-foreground"
+                            : "border-border bg-background text-foreground hover:border-foreground/20",
                         )}
                       >
                         <p className="text-sm font-semibold">
@@ -697,8 +706,8 @@ const Settings = () => {
                         className={cn(
                           "rounded-xl border p-3 text-left transition-all",
                           timezone === zone.id
-                            ? "border-brand bg-brand text-brand-foreground"
-                            : "border-border bg-secondary/50 hover:border-foreground/20",
+                            ? "border-transparent bg-primary text-primary-foreground"
+                            : "border-border bg-background text-foreground hover:border-foreground/20",
                           isSavingTimezone && "opacity-70",
                         )}
                       >
@@ -801,23 +810,14 @@ const Settings = () => {
                 title="Default risk %"
                 subtitle="Pre-selected on the calculator"
               />
-              <div className="mt-4 grid grid-cols-4 gap-2">
-                {["0.5", "1", "2", "3"].map((risk) => (
-                  <button
-                    key={risk}
-                    type="button"
-                    onClick={() => handleRiskChange(risk)}
-                    className={cn(
-                      "h-11 rounded-xl text-sm font-semibold transition-all active:scale-[0.98]",
-                      defaultRisk === risk
-                        ? "bg-brand text-brand-foreground"
-                        : "bg-background text-foreground hover:bg-secondary",
-                    )}
-                  >
-                    {risk}%
-                  </button>
-                ))}
-              </div>
+              <PillGroup
+                className="mt-4"
+                options={RISK_PRESET_OPTIONS}
+                value={defaultRisk}
+                onChange={handleRiskChange}
+                ariaLabel="Default risk percent"
+                stretch
+              />
             </div>
           </SettingsGroup>
         </section>
@@ -841,8 +841,7 @@ const Settings = () => {
               className="border-t border-border/40"
             />
             <SettingsRow
-              icon={<Mail className="h-4 w-4 text-blue-500" />}
-              iconClassName="bg-blue-500/10"
+              icon={<Mail className="h-4 w-4" />}
               title="Support"
               subtitle="info@poscalfx.com"
               href="mailto:info@poscalfx.com"
@@ -959,7 +958,7 @@ const Settings = () => {
 
 function SettingsSection({ title }: { title: string }) {
   return (
-    <h2 className="mb-2 px-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+    <h2 className="mb-3 px-1 text-[13px] font-medium leading-none text-muted-foreground">
       {title}
     </h2>
   );
@@ -975,7 +974,7 @@ function SettingsGroup({
   return (
     <div
       className={cn(
-        "overflow-hidden rounded-2xl border border-border/50 bg-secondary/40",
+        "overflow-hidden rounded-[1.75rem] bg-card shadow-soft",
         className,
       )}
     >

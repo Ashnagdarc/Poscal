@@ -77,9 +77,9 @@ const dotClass = (tone: ImpactTone, muted: boolean) => {
     case "high":
       return "bg-destructive";
     case "medium":
-      return "bg-amber-500";
+      return "bg-impact-medium";
     case "holiday":
-      return "bg-sky-500";
+      return "bg-impact-holiday";
     case "low":
       return "bg-muted-foreground/50";
     default: {
@@ -369,12 +369,12 @@ const News = () => {
                   type="button"
                   onClick={() => setSelectedDay(startOfDay(day))}
                   className={cn(
-                    "flex min-h-16 min-w-0 flex-col items-center justify-center rounded-2xl px-2 py-2 transition-colors",
+                    "flex min-h-16 min-w-0 flex-col items-center justify-center rounded-[1.75rem] px-2 py-2 transition-colors",
                     selected
-                      ? "bg-brand text-brand-foreground"
-                      : "bg-secondary text-muted-foreground hover:text-foreground",
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-card text-muted-foreground shadow-soft hover:text-foreground",
                     !selected && passed && "text-muted-foreground/60",
-                    !selected && today && "ring-1 ring-brand/40",
+                    !selected && today && "ring-1 ring-mint/60",
                   )}
                   aria-pressed={selected}
                   aria-current={today ? "date" : undefined}
@@ -386,7 +386,7 @@ const News = () => {
                   <span
                     className={cn(
                       "font-display text-lg font-semibold tabular-nums",
-                      selected ? "text-brand-foreground" : "text-foreground",
+                      selected ? "text-primary-foreground" : "text-foreground",
                       !selected && passed && "text-muted-foreground/70",
                     )}
                   >
@@ -397,7 +397,7 @@ const News = () => {
                       "mt-1 h-1 w-1 rounded-full",
                       count > 0
                         ? selected
-                          ? "bg-brand-foreground/80"
+                          ? "bg-primary-foreground/80"
                           : "bg-brand"
                         : "bg-transparent",
                     )}
@@ -410,7 +410,7 @@ const News = () => {
         </section>
 
         <div
-          className="grid grid-cols-4 gap-1 rounded-2xl bg-secondary p-1"
+          className="grid grid-cols-4 gap-1 rounded-full bg-secondary p-1"
           role="group"
           aria-label="Filter by impact"
         >
@@ -427,16 +427,16 @@ const News = () => {
               type="button"
               onClick={() => setImpact(filter.id)}
               className={cn(
-                "flex h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 text-xs font-semibold",
+                "flex h-11 min-w-0 items-center justify-center gap-1 rounded-full px-1 text-xs font-semibold",
                 impact === filter.id
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground",
+                  ? "bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:text-foreground",
               )}
               aria-pressed={impact === filter.id}
             >
               <span className="truncate">{filter.label}</span>
               {!isLoading ? (
-                <span className="tabular-nums text-[10px] text-muted-foreground">{filter.count}</span>
+                <span className="tabular-nums text-[10px] opacity-70">{filter.count}</span>
               ) : null}
             </button>
           ))}
@@ -444,7 +444,7 @@ const News = () => {
 
         {isLoading ? (
           <div className="space-y-3">
-            <Skeleton className="h-56 w-full rounded-3xl" />
+            <Skeleton className="h-56 w-full rounded-[1.75rem]" />
             <Skeleton className="h-16 w-full rounded-2xl" />
             <Skeleton className="h-16 w-full rounded-2xl" />
           </div>
@@ -478,7 +478,7 @@ const News = () => {
                 </div>
 
                 {featured ? (
-                  <article className="rounded-3xl bg-secondary px-4 py-4 sm:px-5">
+                  <article className="rounded-[1.75rem] bg-card px-5 py-5 shadow-soft sm:px-6">
                     <div className="mb-3 flex items-center justify-between gap-3">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
                         {isToday ? "Recent" : "Scheduled"}

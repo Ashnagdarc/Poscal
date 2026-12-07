@@ -170,7 +170,30 @@ reviewed. Three `MetricCard` rows for net profit, average per trade and closed t
 ### Calendar and Settings
 
 `src/pages/News.tsx` (mounted at `/calendar`) and `src/pages/Settings.tsx` are restyled
-onto the same tokens and primitives with no structural change.
+onto the same tokens and primitives with no structural change. Done on 2026-12-08.
+
+- Surfaces move to the card recipe (`bg-card shadow-soft rounded-[1.75rem]`): the
+  featured release, the three day tiles, and every Settings group and the account hero.
+  The old `bg-secondary` plus hairline border read as a dent in the field rather than a
+  panel on it.
+- Segmented controls take the reference's active-pill shape — `rounded-full` track, ink
+  active pill. Settings' four risk presets became a real `PillGroup`; the day and impact
+  filters keep their markup (both carry counts that `PillOption` cannot hold) and take
+  the same classes.
+- Active fills use `bg-primary text-primary-foreground`, not `bg-ink-surface`. In light
+  mode the two are the same colour, but `--ink-surface` and `--secondary`/`--card` are
+  identical in dark, so an ink active pill would vanish into its own track.
+- Section headings drop uppercase tracking for the `SectionLabel` type recipe. They stay
+  `h2` elements — `SectionLabel` renders a `p`, which cannot sit inside a heading.
+- The calendar's impact dots no longer use `bg-amber-500`/`bg-sky-500`. Medium impact and
+  market holidays have no semantic equivalent, and folding them into teal or grey would
+  collapse a three-level severity scale, so `--impact-medium` and `--impact-holiday` were
+  added to both themes. The Support row's `text-blue-500` icon lost its colour override
+  instead, matching the neutral rows beside it.
+
+`PillGroup`, `ValuePill` and `GhostBarChart` still fill with `--ink-surface` and have the
+same dark-mode collision described above. They are shared primitives, so they are a
+step 10 change rather than part of this screen pass.
 
 ### Remaining pages
 
@@ -315,8 +338,9 @@ Each step is verified in the simulator before the next begins.
 9. **Calendar and Settings**.
 10. **Consistency pass** — screenshot every route, replace the hardcoded hex in the
     four remaining in-scope files listed in §2, verify text contrast against the new
-    field in both themes, and update `index.html:7` and `vite.config.ts:30-31` theme
-    colours.
+    field in both themes (including the `--ink-surface` active fills in `PillGroup`,
+    `ValuePill` and `GhostBarChart` that vanish against dark `--secondary`/`--card`),
+    and update `index.html:7` and `vite.config.ts:30-31` theme colours.
 
 Steps 5 and 8 change what you see the most, so they get explicit screenshot checkpoints.
 

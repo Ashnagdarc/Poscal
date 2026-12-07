@@ -60,6 +60,11 @@ html[data-font="markets"] {
     /* Fill for the circular ↗ affordance on MetricCard and hero headers. */
     --chip: 130 14% 92%;
     --chip-foreground: 162 23% 11%;
+    /* Calendar impact severity. High reuses --destructive; these two have no
+       semantic equivalent, and folding them into teal or grey would collapse a
+       three-level scale traders read at a glance. */
+    --impact-medium: 38 92% 50%;
+    --impact-holiday: 204 88% 45%;
 
     --destructive: 4 72% 48%;
     --destructive-foreground: 0 0% 100%;
@@ -107,6 +112,8 @@ html[data-font="markets"] {
     --ink-surface-foreground: 270 14% 91%;
     --chip: 155 20% 17%;
     --chip-foreground: 270 14% 91%;
+    --impact-medium: 38 92% 58%;
+    --impact-holiday: 204 88% 58%;
 
     --destructive: 4 62% 42%;
     --destructive-foreground: 0 0% 100%;

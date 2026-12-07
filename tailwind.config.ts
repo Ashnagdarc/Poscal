@@ -68,6 +68,10 @@ export default {
           DEFAULT: "hsl(var(--chip))",
           foreground: "hsl(var(--chip-foreground))",
         },
+        impact: {
+          medium: "hsl(var(--impact-medium))",
+          holiday: "hsl(var(--impact-holiday))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
