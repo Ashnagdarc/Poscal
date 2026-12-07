@@ -17,6 +17,7 @@ import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { SkipLink } from "@/components/SkipLink";
 import Index from "./pages/Index";
+import Home from "./pages/Home";
 import { Analytics } from "@vercel/analytics/react";
 import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 import { BottomNav } from "@/components/BottomNav";
@@ -135,7 +136,7 @@ const AppContent = () => {
           }
         >
         <Routes>
-          <Route path="/" element={<Index />} />
+          <Route path="/" element={<Home />} />
           <Route path="/calculator" element={<Index />} />
           <Route path="/welcome" element={<Welcome />} />
           <Route path="/signin" element={<SignIn />} />

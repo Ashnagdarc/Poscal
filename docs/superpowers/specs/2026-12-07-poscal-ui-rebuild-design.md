@@ -7,16 +7,17 @@ explicitly asked for.
 ## Goal
 
 Rebuild Poscal's visual language to match the supplied reference (three iPhone
-screens: a trading summary, a trade journal, a performance view) while keeping the
-existing information architecture, routes and navigation exactly as they are. The
-reference is a style source, not a new product structure.
+screens: a trading summary, a trade journal, a performance view). The reference is a
+style source, not a new product structure — with one exception, agreed on 2026-12-08:
+reference screen 1 became a real Home tab rather than being folded into Calculate.
 
 ## Decisions locked during brainstorming
 
 | Question | Decision |
 | --- | --- |
-| Navigation | Keep the current 4 tabs — Calculate / Calendar / Journal / Settings. No Home tab, no Stats tab. |
-| Reference screen 1 (Home summary) | Fold its content into the existing Calculate page, above the calculator. |
+| Navigation | 5 tabs — Home / Calculate / Calendar / Journal / Settings. Home is `/`, the calculator moved to `/calculator`. |
+| Reference screen 1 (Home summary) | Its own page: `src/pages/Home.tsx` plus `src/components/home/HomeSummary.tsx`. |
+| Signed-out visitors | Land on Home, which shows a sign-in prompt and the public calculator tile. Home and Calculate are the two tabs open to guests. |
 | iOS preview | Safari inside the iOS Simulator pointed at the Vite dev server. No Capacitor, no native shell. |
 | Dark mode | Keep it. Re-derive the dark token set from the new palette so the existing Settings toggle keeps working. |
 | Monthly goal | Build it properly against live data, including a way to set it. |
@@ -111,24 +112,27 @@ Both restyled, neither re-routed.
   mode (back arrow, title, menu circle). Both already fit the existing `leading` and
   `actions` slots, so no props are added. An earlier draft of this section named
   `chrome`, `back` and `chromeEnd` props that do not exist anywhere in the tree.
-- `src/components/BottomNav.tsx` (`navItems` at line 23, component at line 82). Same
-  four items, same routes, same guest-lock behaviour. New visual language: icon plus
-  label, active item in mint, sitting flush on the field instead of inside the current
-  bordered pill container. The sliding pill motion is replaced by the reference's
-  simpler active tint.
+- `src/components/BottomNav.tsx` (`navItems` at line 23, component at line 82). Five
+  items: Home (`/`), Calculate (`/calculator`), Calendar, Journal, Settings. Guests get
+  Home and Calculate; the other three route through sign-in. New visual language: icon
+  plus label, active item in mint, sitting flush on the field instead of inside the
+  current bordered pill container. The sliding pill motion is replaced by the
+  reference's simpler active tint.
 
-### Calculate — `src/components/Calculator.tsx`
+### Home and Calculate — `src/pages/Home.tsx`, `src/components/Calculator.tsx`
 
-Summary section inserted above the existing result-first hero (render begins line 666,
-hero at line 690).
+The summary from reference screen 1 is Home's whole content; the calculator keeps its
+own page and its result-first hero.
 
-- Greeting, avatar, calendar and bell buttons. First name uses the idiom already at
+- Greeting, avatar and sign-in buttons. First name uses the idiom already at
   `src/components/ProCheckout.tsx:162` (`full_name` split, trimmed, capped).
 - `GhostBarChart` of the last six months of net P&L.
 - Current-month net profit plus the delta against last month.
 - Monthly goal bar.
-- Two `MetricCard`s: Position size (targets the calculator below) and Journal (routes
-  to `/journal` with a live trade count).
+- Two `MetricCard`s: Position size (routes to `/calculator`) and Journal (routes to
+  `/journal` with a live trade count).
+- States with no numbers: signed out, no account yet, and no closed trades each show
+  one quiet prompt card instead of a chart of zeros.
 - The calculator itself is restyled onto `HeroCard`, `PillGroup` and `MetricCard`. Its
   behaviour — state model, pips and price modes, broker profile resolution, numpad,
   currency grid, stop-loss sheets — is untouched.
@@ -297,7 +301,9 @@ Each step is verified in the simulator before the next begins.
 6. **Performance screen** — `AreaTrend` added alongside `CumulativePnlAreaChart`, then
    swapped in once reviewed.
 7. **Goal backend** — schema field, `getMonthlySeries`, account-editor control, tests.
-8. **Calculate summary** — consumes steps 3–7, including all four edge cases.
+8. **Home summary and the 5-tab nav** — consumes steps 3–7, including all four edge
+   cases. Home took its own tab on 2026-12-08, which also moved the calculator to
+   `/calculator`.
 9. **Calendar and Settings**.
 10. **Consistency pass** — screenshot every route, replace the hardcoded hex in the
     four remaining in-scope files listed in §2, verify text contrast against the new

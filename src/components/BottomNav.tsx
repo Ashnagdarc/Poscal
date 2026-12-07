@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { CalendarDaysIcon } from "@/components/ui/calendar-days";
 import { ChartLineIcon } from "@/components/ui/chart-line";
 import { FileStackIcon } from "@/components/ui/file-stack";
+import { HouseIcon } from "@/components/ui/house";
 import { SettingsIcon } from "@/components/ui/settings";
 import { useAuth } from "@/contexts/AuthContext";
 
@@ -20,9 +21,25 @@ interface NavItem {
 
 const iconClassName = "flex h-5 w-5 items-center justify-center";
 
+// Guests get the summary shell and the free calculator; everything with data needs auth (MC-023).
+const publicPaths = new Set(["/", "/calculator"]);
+
 const navItems: NavItem[] = [
   {
     path: "/",
+    label: "Home",
+    renderIcon: (ref) => (
+      <HouseIcon
+        ref={ref}
+        aria-hidden="true"
+        data-animated-icon="nav-home"
+        size={18}
+        className={iconClassName}
+      />
+    ),
+  },
+  {
+    path: "/calculator",
     label: "Calculate",
     renderIcon: (ref) => (
       <ChartLineIcon
@@ -85,8 +102,8 @@ export const BottomNav = ({ persistent = false }: BottomNavProps) => {
   const { user } = useAuth();
 
   const activeIndex = navItems.findIndex(({ path }) => {
-    if (path === "/") {
-      return location.pathname === "/" || location.pathname === "/calculator";
+    if (path === "/calculator") {
+      return location.pathname === "/calculator" || location.pathname.startsWith("/calculator/");
     }
     if (path === "/calendar") {
       return location.pathname === "/calendar" || location.pathname === "/news";
@@ -115,8 +132,7 @@ export const BottomNav = ({ persistent = false }: BottomNavProps) => {
   }
 
   const handleNav = (path: string) => {
-    // Guests can open Calculate freely; other destinations need auth (MC-023).
-    if (!user && path !== "/") {
+    if (!user && !publicPaths.has(path)) {
       navigate(`/signin?returnTo=${encodeURIComponent(path)}&reason=protected`);
       return;
     }
@@ -132,7 +148,7 @@ export const BottomNav = ({ persistent = false }: BottomNavProps) => {
       <div className="mx-auto flex w-full max-w-md items-center justify-around">
         {navItems.map((item, index) => {
           const isActive = index === activeIndex;
-          const locked = !user && item.path !== "/";
+          const locked = !user && !publicPaths.has(item.path);
 
           return (
             <BottomNavItem

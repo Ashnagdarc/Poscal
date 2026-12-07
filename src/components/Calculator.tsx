@@ -31,6 +31,7 @@ import {
   requiredConversionPair,
   requiresEntryForPipValue,
 } from "@/lib/positionSizeCalculator";
+import { PillGroup } from "@/components/ui/pill-group";
 import { useAutoMarketPrices } from "@/hooks/use-auto-market-prices";
 import { toast } from "sonner";
 import {
@@ -927,33 +928,29 @@ export const Calculator = ({
         <section className="mt-5 grid grid-cols-2 gap-4 animate-slide-up" style={{ animationDelay: "60ms" }}>
           <div>
             <p className="mb-2 ml-1 text-xs text-muted-foreground">Direction</p>
-            <div className="flex gap-2">
-              <button onClick={() => setTradeDirection("buy")} className={toggleClass(tradeDirection === "buy")}>
-                Buy
-              </button>
-              <button onClick={() => setTradeDirection("sell")} className={toggleClass(tradeDirection === "sell")}>
-                Sell
-              </button>
-            </div>
+            <PillGroup<"buy" | "sell">
+              options={[
+                { value: "buy", label: "Buy" },
+                { value: "sell", label: "Sell" },
+              ]}
+              value={tradeDirection}
+              onChange={setTradeDirection}
+              ariaLabel="Trade direction"
+              stretch
+            />
           </div>
           <div>
             <p className="mb-2 ml-1 text-xs text-muted-foreground">SL input</p>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() => handleCalculationModeChange("pips")}
-                className={toggleClass(calculationMode === "pips")}
-              >
-                Pips
-              </button>
-              <button
-                type="button"
-                onClick={() => handleCalculationModeChange("price")}
-                className={toggleClass(calculationMode === "price")}
-              >
-                Price
-              </button>
-            </div>
+            <PillGroup<"pips" | "price">
+              options={[
+                { value: "pips", label: "Pips" },
+                { value: "price", label: "Price" },
+              ]}
+              value={calculationMode}
+              onChange={handleCalculationModeChange}
+              ariaLabel="Stop-loss input mode"
+              stretch
+            />
           </div>
         </section>
 

@@ -39,7 +39,7 @@ export default defineConfig(({ mode }) => ({
             name: "Calculator",
             short_name: "Calc",
             description: "Open the position size calculator.",
-            url: "/",
+            url: "/calculator",
             icons: [{ src: "pwa-192x192.png", sizes: "192x192", type: "image/png" }],
           },
           {

@@ -102,7 +102,7 @@ const CalculatorHistory = () => {
             <p className="mt-1 text-sm text-muted-foreground">
               Save a position size from the calculator to see it here.
             </p>
-            <Button className="mt-5 rounded-xl" onClick={() => navigate("/")}>
+            <Button className="mt-5 rounded-xl" onClick={() => navigate("/calculator")}>
               Open calculator
             </Button>
           </div>

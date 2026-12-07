@@ -681,7 +681,7 @@ export const formatJournalPercent = (value: number | null | undefined) => {
     return "—";
   }
 
-  return `${value.toFixed(2)}%`;
+  return `${value % 1 === 0 ? value : value.toFixed(1)}%`;
 };
 
 export const formatProfitFactor = (value: number | null | undefined) => {
