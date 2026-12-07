@@ -108,8 +108,9 @@ Both restyled, neither re-routed.
 
 - `src/components/PageHeader.tsx` (component at line 15). The reference has two header
   modes: the summary mode (avatar plus calendar and bell circles) and the inner-screen
-  mode (back arrow, title, menu circle). These map onto the existing `chrome`, `back`
-  and `chromeEnd` props rather than adding new ones.
+  mode (back arrow, title, menu circle). Both already fit the existing `leading` and
+  `actions` slots, so no props are added. An earlier draft of this section named
+  `chrome`, `back` and `chromeEnd` props that do not exist anywhere in the tree.
 - `src/components/BottomNav.tsx` (`navItems` at line 23, component at line 82). Same
   four items, same routes, same guest-lock behaviour. New visual language: icon plus
   label, active item in mint, sitting flush on the field instead of inside the current
@@ -340,8 +341,10 @@ match the repository: a `Brand Kit v2` block of `--poscal-*` hex tokens in
 and line numbers for `PageHeader` and `BottomNav` that were off by 80+ lines. `git status`
 confirms none of those files were modified, so the report was simply wrong.
 
-Every path and line number in this spec was re-checked directly against the working tree
-and reflects the state on 2026-12-07. Anyone re-deriving these citations should treat the
+Most paths and line numbers in this spec were re-checked directly against the working
+tree. That re-check was not exhaustive: the `chrome`/`back`/`chromeEnd` prop names in §2
+survived it and were wrong, and were caught only when step 4 came to use them. Treat any
+identifier in this document as unverified until grepped. Anyone re-deriving these citations should treat the
 survey tool's output as unverified until confirmed.
 
 ## 9. Build notes
@@ -384,3 +387,14 @@ simulator.
 `convex/journalScaling.test.ts` and `src/MaintenanceApp.test.tsx` intermittently exceed
 the 5s default when the whole suite runs in parallel, and both pass in isolation. They
 are pre-existing timing flakes; neither asserts on markup the rebuild touches.
+
+### Step 4 — shells
+
+`BottomNav` loses its bordered inner container, its `border-t` and the sliding
+`motion.div` pill. The active item is now a mint wash — `bg-mint/25` with
+`text-mint-foreground` — because mint as a text colour on the lavender-grey field is
+unreadable, so the accent has to live in the surface. Routes, the four labels and the
+guest-lock behaviour are unchanged.
+
+`PageHeader` only drops `truncate` from the title, so a two-line greeting can wrap, and
+moves to the `-0.02em` tracking §1 specifies.

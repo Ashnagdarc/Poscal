@@ -40,7 +40,7 @@ export const PageHeader = ({
             </div>
           ) : null}
           <div className="min-w-0">
-            <h1 className="truncate font-display text-2xl font-bold tracking-tight text-foreground">
+            <h1 className="font-display text-2xl font-bold tracking-[-0.02em] text-foreground">
               {title}
             </h1>
             {subtitle ? (

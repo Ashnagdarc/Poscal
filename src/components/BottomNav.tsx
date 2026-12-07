@@ -125,24 +125,11 @@ export const BottomNav = ({ persistent = false }: BottomNavProps) => {
 
   return (
     <nav
-      className="z-40 shrink-0 border-t border-border/60 bg-background/95 px-3 pt-2 backdrop-blur-xl supports-[backdrop-filter]:bg-background/85 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
+      className="z-40 shrink-0 bg-background/95 px-3 pt-1.5 backdrop-blur-xl supports-[backdrop-filter]:bg-background/85 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
       role="navigation"
       aria-label="Main navigation"
     >
-      <div className="relative mx-auto flex h-14 w-full max-w-md items-center justify-around overflow-hidden rounded-2xl border border-border/60 bg-secondary/50 px-1.5">
-        {activeIndex >= 0 && (
-          <motion.div
-            className="pointer-events-none absolute inset-y-1.5 rounded-xl bg-background shadow-sm"
-            initial={false}
-            animate={{
-              left: `calc(${activeIndex * (100 / navItems.length)}% + 0.25rem)`,
-              width: `calc(${100 / navItems.length}% - 0.5rem)`,
-            }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-            aria-hidden="true"
-          />
-        )}
-
+      <div className="mx-auto flex w-full max-w-md items-center justify-around">
         {navItems.map((item, index) => {
           const isActive = index === activeIndex;
           const locked = !user && item.path !== "/";
@@ -189,16 +176,16 @@ function BottomNavItem({
         whileTap={{ scale: 0.96 }}
         aria-label={locked ? `${item.label} (sign in required)` : item.label}
         aria-current={isActive ? "page" : undefined}
-        className={`relative z-10 flex h-11 w-full flex-col items-center justify-center gap-0.5 rounded-xl px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+        className={`relative z-10 flex h-11 w-full flex-col items-center justify-center gap-1 rounded-full px-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
           isActive
-            ? "text-brand"
+            ? "bg-mint/25 text-mint-foreground"
             : locked
               ? "text-muted-foreground/50"
               : "text-muted-foreground hover:text-foreground"
         }`}
       >
         {item.renderIcon(iconRef)}
-        <span className="max-w-full truncate whitespace-nowrap text-[10px] font-medium leading-none sm:text-[11px]">
+        <span className="max-w-full truncate whitespace-nowrap text-[11px] font-semibold leading-none">
           {item.label}
         </span>
       </motion.button>
