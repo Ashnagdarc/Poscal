@@ -18,11 +18,14 @@ export function AreaTrend({
   data,
   height = 180,
   formatValue = (value) => String(value),
+  baseline,
   className,
 }: {
   data: AreaTrendPoint[];
   height?: number;
   formatValue?: (value: number) => string;
+  /** Draws a dashed reference line at this value, e.g. the starting balance. */
+  baseline?: number;
   className?: string;
 }) {
   const [focus, setFocus] = useState<number | null>(null);
@@ -31,9 +34,15 @@ export function AreaTrend({
   if (data.length === 0) return null;
 
   const values = data.map((d) => d.value);
-  const min = Math.min(...values, 0);
-  const max = Math.max(...values, 0);
-  const range = max - min || 1;
+  const domain = baseline === undefined ? values : [...values, baseline];
+  let min = Math.min(...domain);
+  let max = Math.max(...domain);
+  // A flat series has no spread to scale against, so centre it rather than pinning it to an edge.
+  if (max === min) {
+    min -= 1;
+    max += 1;
+  }
+  const range = max - min;
 
   const x = (index: number) =>
     data.length === 1 ? 50 : (index / (data.length - 1)) * 100;
@@ -72,6 +81,17 @@ export function AreaTrend({
           </linearGradient>
         </defs>
         <path d={area} fill={`url(#${gradientId})`} />
+        {baseline !== undefined ? (
+          <path
+            d={`M0,${y(baseline)} L100,${y(baseline)}`}
+            fill="none"
+            stroke="hsl(var(--foreground))"
+            strokeOpacity={0.3}
+            strokeWidth={1}
+            strokeDasharray="3 3"
+            vectorEffect="non-scaling-stroke"
+          />
+        ) : null}
         <path
           d={line}
           fill="none"

@@ -1,11 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { JournalAnalyticsTabs } from "./JournalAnalyticsTabs";
+import { JournalPerformance } from "./JournalPerformance";
 import type { JournalTradeStatsSnapshot } from "@/hooks/queries/use-journal-trade-stats";
 
 vi.mock("@/contexts/CurrencyContext", () => ({ useCurrency: () => ({ currency: { symbol: "$" } }) }));
 vi.mock("@/contexts/SubscriptionContext", () => ({ useSubscription: () => ({ hasPro: true }) }));
-vi.mock("@/components/evilcharts/charts/echarts-area-chart", () => ({ EChartsAreaChart: () => null }));
 
 const stats: JournalTradeStatsSnapshot = {
   sourceVersion: 1, totalTrades: 10000, openTrades: 0, closedTrades: 10000,
@@ -18,28 +17,30 @@ const props = {
   trades: [], isLoading: false, onAddTrade: vi.fn(), canLoadMoreTrades: true,
 };
 
-describe("paginated journal analytics", () => {
+describe("journal performance", () => {
   it("does not present empty or partial feed totals while lifetime totals are unavailable", () => {
-    render(<JournalAnalyticsTabs {...props} serverStats={null} />);
+    render(<JournalPerformance {...props} serverStats={null} />);
     expect(screen.queryByText("No trades logged yet")).not.toBeInTheDocument();
-    expect(screen.queryByText("Net P&L")).not.toBeInTheDocument();
+    expect(screen.queryByText("Net profit")).not.toBeInTheDocument();
   });
 
   it("uses lifetime totals even when the loaded page contains only notebook drafts", () => {
-    render(<JournalAnalyticsTabs {...props} serverStats={stats} />);
+    render(<JournalPerformance {...props} serverStats={stats} />);
     expect(screen.getByText(/10000 closed with/)).toBeInTheDocument();
-    expect(screen.getByText("Net P&L")).toBeInTheDocument();
+    expect(screen.getByText("Net profit")).toBeInTheDocument();
+    expect(screen.getByText("Average per trade")).toBeInTheDocument();
+    expect(screen.getByText("Closed trades")).toBeInTheDocument();
     expect(screen.queryByText("No trades logged yet")).not.toBeInTheDocument();
   });
 
   it("waits for complete performance data instead of deriving insights from a page", () => {
-    render(<JournalAnalyticsTabs {...props} serverStats={stats} />);
+    render(<JournalPerformance {...props} serverStats={stats} />);
     expect(screen.getByRole("status")).toHaveTextContent("Preparing complete performance history");
     expect(screen.queryByText("By Strategy")).not.toBeInTheDocument();
   });
 
   it("shows the empty state only when the complete summary is empty", () => {
-    render(<JournalAnalyticsTabs {...props} serverStats={{ ...stats, totalTrades: 0 }} />);
+    render(<JournalPerformance {...props} serverStats={{ ...stats, totalTrades: 0 }} />);
     expect(screen.getByText("No trades logged yet")).toBeInTheDocument();
   });
 });

@@ -1,14 +1,14 @@
 import { useSubscription } from "@/contexts/SubscriptionContext";
 import { useProPaywall } from "@/contexts/ProPaywallContext";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { BarChart3, Plus } from "lucide-react";
-import {
-  EChartsAreaChart,
-  type ChartConfig,
-} from "@/components/evilcharts/charts/echarts-area-chart";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ArrowChip } from "@/components/ui/arrow-chip";
+import { PillGroup } from "@/components/ui/pill-group";
 import { SectionLabel } from "@/components/ui/section-label";
+import { ValuePill } from "@/components/ui/value-pill";
+import { AreaTrend, type AreaTrendPoint } from "@/components/poscal/area-trend";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import type { JournalEntry } from "@/lib/calculatorHistory";
 import type { JournalTrade } from "@/lib/convexJournal";
@@ -25,11 +25,11 @@ import {
   formatJournalPercent,
   formatJournalR,
   formatProfitFactor,
+  toDateKeyInTimeZone,
   type PerformanceBreakdownRow,
 } from "@/lib/journalAnalytics";
-import { cn } from "@/lib/utils";
 
-interface JournalAnalyticsTabsProps {
+interface JournalPerformanceProps {
   trades: JournalTrade[];
   calculatorResults?: JournalEntry[];
   isLoading: boolean;
@@ -43,6 +43,50 @@ interface JournalAnalyticsTabsProps {
   canLoadMoreTrades?: boolean;
   serverPerformance?: JournalPerformanceSummary | null;
 }
+
+const RANGES = [
+  { value: "sixMonths", label: "6 mo", days: 180, caption: "Last 6 months" },
+  { value: "month", label: "Month", days: 30, caption: "Last 30 days" },
+  { value: "week", label: "Week", days: 7, caption: "Last 7 days" },
+  { value: "day", label: "Day", days: 1, caption: "Today" },
+] as const;
+
+type RangeValue = (typeof RANGES)[number]["value"];
+
+const shortDate = (dateKey: string, timeZone?: string | null) => {
+  const date = new Date(`${dateKey}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return dateKey;
+  try {
+    return date.toLocaleDateString("en-US", {
+      month: "short",
+      day: "numeric",
+      ...(timeZone ? { timeZone } : {}),
+    });
+  } catch {
+    return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  }
+};
+
+/** Equity levels are balances, so they read without a P&L sign. */
+const formatBalance = (value: number, symbol: string) =>
+  Number.isFinite(value)
+    ? `${value < 0 ? "-" : ""}${symbol}${Math.abs(value).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2,
+      })}`
+    : "—";
+
+const StatRow = ({ label, value }: { label: string; value: string }) => (
+  <div className="flex items-center justify-between gap-3 py-4">
+    <div>
+      <p className="text-[13px] text-muted-foreground">{label}</p>
+      <p className="mt-1 font-display text-[26px] font-bold leading-none tracking-[-0.02em] tabular-nums text-foreground">
+        {value}
+      </p>
+    </div>
+    <ArrowChip />
+  </div>
+);
 
 const MetricCard = ({
   label,
@@ -144,126 +188,7 @@ const BreakdownSection = ({
   );
 };
 
-const equityChartConfig = {
-  equity: {
-    label: "Equity",
-    colors: {
-      light: ["#047857", "#0ea5e9", "#8b5cf6"],
-      dark: ["#34d399", "#38bdf8", "#a78bfa"],
-    },
-  },
-} satisfies ChartConfig;
-
-const CumulativePnlAreaChart = ({
-  trades,
-  calculatorResults = [],
-  currencySymbol,
-  startingBalance = 0,
-  timeZone = null,
-  equityPointsOverride = null,
-}: {
-  trades: JournalTrade[];
-  calculatorResults?: JournalEntry[];
-  currencySymbol: string;
-  startingBalance?: number;
-  timeZone?: string | null;
-  equityPointsOverride?: Array<{
-    label: string;
-    value: number;
-    tradePnl: number;
-    pair: string | null;
-    dateKey: string;
-  }> | null;
-}) => {
-  const localEquityPoints = useMemo(
-    () => computeEquityCurve(trades, calculatorResults, startingBalance, timeZone),
-    [trades, calculatorResults, startingBalance, timeZone],
-  );
-  const equityPoints = equityPointsOverride ?? localEquityPoints;
-
-  const chartData = useMemo(
-    () =>
-      equityPoints.map((point, index) => ({
-        date: index === 0 ? "Start" : point.label,
-        equity: Number(point.value.toFixed(2)),
-      })),
-    [equityPoints],
-  );
-
-  const lastValue = equityPoints[equityPoints.length - 1]?.value ?? startingBalance;
-  const closedCount = Math.max(equityPoints.length - 1, 0);
-  const isPositive = lastValue >= startingBalance;
-  const firstLabel = chartData[1]?.date;
-  const lastLabel = chartData[chartData.length - 1]?.date;
-
-  if (chartData.length < 2) {
-    return (
-      <p className="py-8 text-center text-sm text-muted-foreground">
-        Add more closed trades to see the equity curve
-      </p>
-    );
-  }
-
-  return (
-    <div className="flex w-full flex-col">
-      <div className="flex items-start justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-base font-medium tracking-tight text-foreground sm:text-lg">
-            Cumulative P&amp;L
-          </span>
-          <span className="max-w-[28ch] text-xs leading-snug text-muted-foreground">
-            Equity curve from {closedCount} closed trade{closedCount === 1 ? "" : "s"}
-          </span>
-        </div>
-        <div className="flex shrink-0 flex-col items-end gap-1">
-          <span
-            className={cn(
-              "text-2xl font-semibold tracking-tight sm:text-4xl",
-              isPositive ? "text-emerald-400" : "text-red-400",
-            )}
-          >
-            {formatJournalMoney(lastValue, currencySymbol)}
-          </span>
-          <span className="text-xs text-muted-foreground">
-            {firstLabel && lastLabel ? `${firstLabel} – ${lastLabel}` : "Net growth"}
-          </span>
-        </div>
-      </div>
-
-      <div className="relative mt-2 h-56 w-full sm:h-64">
-        <EChartsAreaChart
-          data={chartData}
-          config={equityChartConfig}
-          xDataKey="date"
-          className="h-full w-full"
-          curveType="monotone"
-          enableHoverReveal
-          chartOptions={{
-            grid: { left: 0, right: 0, top: 16, bottom: 0, outerBoundsMode: "none" },
-            yAxis: { type: "value", show: false, scale: true, boundaryGap: ["16%", "20%"] },
-          }}
-        >
-          <EChartsAreaChart.Tooltip variant="frosted-glass" />
-          <EChartsAreaChart.Area
-            dataKey="equity"
-            variant="gradient"
-            strokeVariant="solid"
-            strokeWidth={2.5}
-          >
-            <EChartsAreaChart.ActiveDot variant="ping" />
-          </EChartsAreaChart.Area>
-        </EChartsAreaChart>
-
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-between px-1 pb-1 text-[10px] text-muted-foreground sm:px-2 sm:text-xs">
-          <span>{chartData[1]?.date}</span>
-          <span>{chartData[chartData.length - 1]?.date}</span>
-        </div>
-      </div>
-    </div>
-  );
-};
-
-export const JournalAnalyticsTabs = ({
+export const JournalPerformance = ({
   trades,
   calculatorResults: _calculatorResults = [],
   isLoading,
@@ -274,7 +199,7 @@ export const JournalAnalyticsTabs = ({
   isStatsBackfilling = false,
   canLoadMoreTrades = false,
   serverPerformance = null,
-}: JournalAnalyticsTabsProps) => {
+}: JournalPerformanceProps) => {
   const { hasPro } = useSubscription();
   const openPro = useProPaywall();
   void _calculatorResults;
@@ -354,6 +279,63 @@ export const JournalAnalyticsTabs = ({
 
   const pnlTone = stats.totalPnl > 0 ? "positive" : stats.totalPnl < 0 ? "negative" : "neutral";
 
+  const [range, setRange] = useState<RangeValue>("month");
+  const activeRange = RANGES.find((option) => option.value === range) ?? RANGES[1];
+
+  const equityPoints = useMemo(
+    () => serverPerformance?.equityCurve ?? computeEquityCurve(trades, [], startingBalance, timeZone),
+    [serverPerformance, trades, startingBalance, timeZone],
+  );
+
+  // The server samples the curve above 500 closed trades, so per-range counts
+  // are only exact while every trade still has its own point.
+  const isSampled = serverPerformance?.factCount != null
+    && equityPoints.length - 1 < serverPerformance.factCount;
+
+  const windowed = useMemo(() => {
+    const fromKey = toDateKeyInTimeZone(
+      new Date(Date.now() - activeRange.days * 86_400_000),
+      timeZone,
+    );
+    const traded = equityPoints.filter((point) => point.dateKey !== "");
+    const before = traded.filter((point) => point.dateKey < fromKey);
+    const inside = traded.filter((point) => point.dateKey >= fromKey);
+    const startValue = before.length
+      ? before[before.length - 1].value
+      : (equityPoints[0]?.value ?? startingBalance);
+
+    return {
+      startValue,
+      endValue: inside.length ? inside[inside.length - 1].value : startValue,
+      points: inside,
+    };
+  }, [equityPoints, activeRange.days, timeZone, startingBalance]);
+
+  const startValue = isSampled ? startingBalance : windowed.startValue;
+  const endValue = isSampled ? startingBalance + stats.totalPnl : windowed.endValue;
+  const netProfit = endValue - startValue;
+  const closedInRange = isSampled ? stats.closedTrades : windowed.points.length;
+  const averagePerTrade = closedInRange > 0 ? netProfit / closedInRange : null;
+  const hasTradesInRange = isSampled || windowed.points.length > 0;
+
+  const series = useMemo<AreaTrendPoint[]>(
+    () => [
+      { label: "Start", value: startValue },
+      ...windowed.points.map((point) => ({ label: point.dateKey, value: point.value })),
+      { label: "Now", value: endValue },
+    ],
+    [startValue, endValue, windowed.points],
+  );
+
+  const axisTicks = useMemo(() => {
+    const picks = [0.25, 0.5, 0.75].map((fraction) =>
+      Math.round(fraction * (windowed.points.length - 1)),
+    );
+    return Array.from(new Set(picks))
+      .filter((index) => index >= 0 && index < windowed.points.length)
+      .map((index) => shortDate(windowed.points[index].dateKey, timeZone));
+  }, [windowed.points, timeZone]);
+
   if (isLoading) {
     return (
       <div className="space-y-3">
@@ -403,15 +385,6 @@ export const JournalAnalyticsTabs = ({
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        {serverStats ? serverStats.closedWithPnl : closedManualWithPnl} closed with P&amp;L
-        {stats.openTrades > 0 ? ` · ${stats.openTrades} open` : ""}
-        {stats.totalTrades !== (serverStats ? serverStats.closedWithPnl : closedManualWithPnl)
-          ? ` · ${stats.totalTrades} total`
-          : ""}
-        {isStatsBackfilling ? " · updating lifetime stats" : ""}
-      </p>
-
       {serverPerformance?.truncated ? (
         <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300">
           Detailed performance views are capped at 20,000 closed trades. Lifetime headline totals remain complete.
@@ -422,40 +395,67 @@ export const JournalAnalyticsTabs = ({
         <EmptyState onAddTrade={onAddTrade} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <MetricCard
-                label="Net P&L"
-                value={formatJournalMoney(stats.totalPnl, currency.symbol)}
-                tone={pnlTone}
-              />
-            </div>
-            <MetricCard
-              label="Win Rate"
-              value={formatJournalPercent(stats.winRate)}
-              hint={`${stats.wins}W / ${stats.losses}L`}
-            />
-            <MetricCard
-              label="Profit Factor"
-              value={formatProfitFactor(stats.profitFactor)}
-              hint={
-                stats.profitFactor === Number.POSITIVE_INFINITY
-                  ? "No losing trades"
-                  : undefined
-              }
+          <PillGroup<RangeValue>
+            options={RANGES}
+            value={range}
+            onChange={setRange}
+            ariaLabel="Chart range"
+            stretch
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <ValuePill label="Start" value={formatBalance(startValue, currency.symbol)} />
+            <ValuePill
+              label="Now"
+              value={formatBalance(endValue, currency.symbol)}
+              variant="ink"
             />
           </div>
 
-          <section className="overflow-hidden rounded-2xl bg-secondary p-3 sm:p-4">
-            <CumulativePnlAreaChart
-              trades={trades}
-              calculatorResults={[]}
-              currencySymbol={currency.symbol}
-              startingBalance={startingBalance}
-              timeZone={timeZone}
-              equityPointsOverride={serverPerformance?.equityCurve ?? null}
+          {hasTradesInRange ? (
+            <section>
+              <AreaTrend
+                data={series}
+                baseline={startValue}
+                height={200}
+                formatValue={(value) => formatBalance(value, currency.symbol)}
+              />
+              <div className="mt-1 flex items-center justify-between px-1 text-[11px] text-muted-foreground">
+                <span>Start</span>
+                {axisTicks.map((tick) => (
+                  <span key={tick}>{tick}</span>
+                ))}
+                <span>Now</span>
+              </div>
+            </section>
+          ) : (
+            <div className="rounded-2xl bg-secondary px-4 py-8 text-center">
+              <p className="text-sm font-semibold text-foreground">
+                No closed trades in this range
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {activeRange.caption} · balance held at {formatBalance(endValue, currency.symbol)}
+              </p>
+            </div>
+          )}
+
+          <div className="divide-y divide-border/60">
+            <StatRow label="Net profit" value={formatJournalMoney(netProfit, currency.symbol)} />
+            <StatRow
+              label="Average per trade"
+              value={formatJournalMoney(averagePerTrade, currency.symbol)}
             />
-          </section>
+            <StatRow label="Closed trades" value={String(closedInRange)} />
+          </div>
+
+          <p className="px-1 text-[11px] text-muted-foreground">
+            Lifetime: {serverStats ? serverStats.closedWithPnl : closedManualWithPnl} closed with P&amp;L
+            {stats.openTrades > 0 ? ` · ${stats.openTrades} open` : ""}
+            {stats.totalTrades !== (serverStats ? serverStats.closedWithPnl : closedManualWithPnl)
+              ? ` · ${stats.totalTrades} total`
+              : ""}
+            {isStatsBackfilling ? " · updating" : ""}
+          </p>
 
           <section className="rounded-2xl bg-secondary p-3 sm:p-4">
             <SectionLabel className="mb-3">Edge</SectionLabel>
@@ -493,9 +493,23 @@ export const JournalAnalyticsTabs = ({
                 tone={stats.maxDrawdown != null && stats.maxDrawdown < 0 ? "negative" : "neutral"}
               />
               <MetricCard
-                label="Streaks"
-                value={`${stats.maxConsecutiveWins}W / ${stats.maxConsecutiveLosses}L`}
-                hint="Longest win and loss runs"
+                label="Profit Factor"
+                value={formatProfitFactor(stats.profitFactor)}
+                hint={
+                  stats.profitFactor === Number.POSITIVE_INFINITY
+                    ? "No losing trades"
+                    : undefined
+                }
+              />
+              <MetricCard
+                label="Best Streak"
+                value={stats.maxConsecutiveWins ? `${stats.maxConsecutiveWins}W` : "—"}
+                tone="positive"
+              />
+              <MetricCard
+                label="Worst Streak"
+                value={stats.maxConsecutiveLosses ? `${stats.maxConsecutiveLosses}L` : "—"}
+                tone="negative"
               />
               <MetricCard
                 label="Best Trade"

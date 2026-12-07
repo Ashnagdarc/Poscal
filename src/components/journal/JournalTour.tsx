@@ -27,7 +27,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: "tabs",
     title: "Three places to work",
-    body: "Today is your daily hub. Trades holds analytics. Notebook keeps your reasoning, reviews, and lessons.",
+    body: "Today is your daily hub. Performance holds your numbers and equity curve. Notebook keeps your reasoning, reviews, and lessons.",
     section: "today",
     target: "journal-tabs",
   },
@@ -47,8 +47,8 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "trades",
-    title: "Trades & analytics",
-    body: "Review your logged trades, performance insights, and charts. Calculator history stays separate.",
+    title: "Performance",
+    body: "Track net profit, average per trade, and your equity curve over any range. Calculator history stays separate.",
     section: "trades",
     target: "journal-trades",
   },

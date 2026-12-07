@@ -12,12 +12,15 @@ export function PillGroup<T extends string>({
   value,
   onChange,
   ariaLabel,
+  stretch = false,
   className,
 }: {
   options: readonly PillOption<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
+  /** Spreads the pills across the full width instead of sizing them to content. */
+  stretch?: boolean;
   className?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
@@ -57,7 +60,11 @@ export function PillGroup<T extends string>({
     <div
       role="radiogroup"
       aria-label={ariaLabel}
-      className={cn("inline-flex items-center gap-1 rounded-full bg-secondary p-1", className)}
+      className={cn(
+        "inline-flex items-center gap-1 rounded-full bg-secondary p-1",
+        stretch && "flex w-full",
+        className,
+      )}
     >
       {options.map((option, index) => {
         const active = option.value === value;
@@ -76,6 +83,7 @@ export function PillGroup<T extends string>({
             className={cn(
               "rounded-full px-3.5 py-1.5 text-[13px] font-semibold transition-colors duration-200 outline-none",
               "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+              stretch && "flex-1",
               active
                 ? "bg-ink-surface text-ink-surface-foreground"
                 : "text-muted-foreground hover:text-foreground",

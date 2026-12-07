@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { JournalAnalyticsTabs } from "@/components/journal/JournalAnalyticsTabs";
+import { JournalPerformance } from "@/components/journal/JournalPerformance";
 import { JournalOnboarding } from "@/components/journal/JournalOnboarding";
 import { JournalSwitcher } from "@/components/journal/JournalSwitcher";
 import { JournalTour } from "@/components/journal/JournalTour";
@@ -68,7 +68,7 @@ const formatPnl = (value: number | null | undefined) => {
 
 const PAGE_SECTIONS = [
   { value: "today", label: "Today" },
-  { value: "trades", label: "Trades" },
+  { value: "trades", label: "Performance" },
   { value: "notebook", label: "Notebook" },
 ] as const;
 
@@ -303,7 +303,7 @@ const Journal = () => {
   return (
     <div className="flex min-h-full flex-col bg-background pb-6">
       <PageHeader
-        title="Journal"
+        title={pageSection === "trades" && !needsOnboarding ? "Performance" : "Journal"}
         icon={<BookOpen className="h-5 w-5" />}
         actions={
           needsOnboarding ? undefined : (
@@ -385,7 +385,7 @@ const Journal = () => {
 
             {pageSection === "trades" ? (
               <div className="animate-slide-up" data-tour-id="journal-trades">
-                <JournalAnalyticsTabs
+                <JournalPerformance
                   trades={analyticsTrades}
                   isLoading={isManualTradesLoading}
                   startingBalance={startingBalance}
