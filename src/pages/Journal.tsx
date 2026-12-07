@@ -8,7 +8,7 @@ import { toast } from "sonner";
 
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { JournalAnalyticsTabs, type JournalTab } from "@/components/journal/JournalAnalyticsTabs";
+import { JournalAnalyticsTabs } from "@/components/journal/JournalAnalyticsTabs";
 import { JournalOnboarding } from "@/components/journal/JournalOnboarding";
 import { JournalSwitcher } from "@/components/journal/JournalSwitcher";
 import { JournalTour } from "@/components/journal/JournalTour";
@@ -19,6 +19,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ArrowChip } from "@/components/ui/arrow-chip";
 import { MetricCard } from "@/components/ui/metric-card";
 import { PillGroup } from "@/components/ui/pill-group";
+import { SectionLabel } from "@/components/ui/section-label";
 import { HeroCard } from "@/components/poscal/hero-card";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
@@ -39,7 +40,6 @@ import {
   startOfDay,
   toDateKey,
 } from "@/lib/historyResults";
-import { journalCalendarLabel } from "@/lib/journalCalendar";
 import { formatJournalMoney, formatJournalPercent, toDateKeyInTimeZone } from "@/lib/journalAnalytics";
 import type { JournalTradeStatsSnapshot } from "@/hooks/queries/use-journal-trade-stats";
 import type { JournalTrade } from "@/lib/convexJournal";
@@ -131,7 +131,6 @@ const Journal = () => {
   } = useJournal();
 
   const [pageSection, setPageSection] = useState<PageSection>("today");
-  const [journalTab, setJournalTab] = useState<JournalTab>("overview");
   const [calendarMonth, setCalendarMonth] = useState(() => startOfDay(new Date()));
   const [isLogTradeChooserOpen, setIsLogTradeChooserOpen] = useState(false);
   const [isTradeSheetOpen, setIsTradeSheetOpen] = useState(false);
@@ -162,7 +161,7 @@ const Journal = () => {
     performanceSummary: tradePerformanceSummary,
   } = useJournalTradeFacts({
     calendarMonth,
-    enabled: pageSection === "trades" && journalTab !== "overview",
+    enabled: pageSection === "trades",
     includeMonth: false,
     includeMonthlyReturns: false,
     selectedMonthKey: undefined,
@@ -179,7 +178,7 @@ const Journal = () => {
     () => startOfDay(new Date(`${todayDateKey}T12:00:00`)),
     [todayDateKey],
   );
-  const analyticsFeedTrades = useMemo(
+  const analyticsTrades = useMemo(
     () => paginatedManualTrades.filter((trade) => trade.journal_type !== "notebook_draft"),
     [paginatedManualTrades],
   );
@@ -189,11 +188,6 @@ const Journal = () => {
     month: calendarMonth,
     timeZone: preferredTimeZone,
   });
-  const { dayMap: currentMonthDaySummaries } = useJournalCalendar({
-    month: today,
-    timeZone: preferredTimeZone,
-  });
-  const todaySummary = currentMonthDaySummaries.get(todayDateKey) ?? null;
 
   useEffect(() => {
     if (!user) return;
@@ -310,16 +304,19 @@ const Journal = () => {
     <div className="flex min-h-full flex-col bg-background pb-6">
       <PageHeader
         title="Journal"
-        subtitle={
-          needsOnboarding
-            ? "Set up your first journal"
-            : pageSection === "today"
-              ? "Log, review, and learn"
-              : pageSection === "trades"
-                ? serverTradeStats ? `${serverTradeStats.totalTrades} trade${serverTradeStats.totalTrades === 1 ? "" : "s"}` : "Your trades"
-                : "Charts, reasoning, and trade reviews"
-        }
         icon={<BookOpen className="h-5 w-5" />}
+        actions={
+          needsOnboarding ? undefined : (
+            <button
+              type="button"
+              onClick={openLogChooser}
+              className="inline-flex h-10 items-center gap-1.5 rounded-full bg-ink-surface px-4 text-sm font-semibold text-ink-surface-foreground transition active:scale-[0.98]"
+            >
+              <Plus className="h-4 w-4" />
+              Log trade
+            </button>
+          )
+        }
       />
 
       <main id="main-content" className="mx-auto w-full max-w-2xl flex-1 px-4 py-4 sm:px-6 md:max-w-3xl">
@@ -348,42 +345,14 @@ const Journal = () => {
 
             {pageSection === "today" ? (
               <div className="space-y-4 animate-slide-up">
-                <button
-                  type="button"
-                  onClick={openLogChooser}
-                  className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-brand text-sm font-bold text-brand-foreground shadow-sm transition active:scale-[0.99]"
-                >
-                  <Plus className="h-4 w-4" />
-                  Log Trade
-                </button>
-
                 <JournalSummary stats={serverTradeStats} currencySymbol={currency.symbol} />
 
-                <section className="grid grid-cols-2 gap-3 rounded-2xl bg-secondary p-4">
-                  <div>
-                    <p className="text-xs text-muted-foreground">Today</p>
-                    <p className="mt-1 text-xl font-bold text-foreground">
-                      {todaySummary ? journalCalendarLabel(todaySummary) : "No activity"}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs text-muted-foreground">Trades</p>
-                    <p className="mt-1 text-xl font-bold text-foreground">
-                      {todaySummary?.tradeCount ?? 0}
-                    </p>
-                  </div>
-                </section>
-
                 <section
+                  id="journal-calendar"
                   className="overflow-hidden rounded-2xl bg-secondary p-3 sm:p-4"
                   data-tour-id="journal-results"
                 >
-                  <div className="mb-3">
-                    <h2 className="text-base font-bold text-foreground">Results Calendar</h2>
-                    <p className="text-xs text-muted-foreground">
-                      Tap a day to view results and open that journal.
-                    </p>
-                  </div>
+                  <SectionLabel className="mb-3">Calendar</SectionLabel>
                   <ResultsCalendar
                     month={calendarMonth}
                     onMonthChange={setCalendarMonth}
@@ -415,36 +384,17 @@ const Journal = () => {
             ) : null}
 
             {pageSection === "trades" ? (
-              <div className="space-y-4">
-                <section className="rounded-2xl bg-secondary px-4 py-3" data-tour-id="journal-trades">
-                  <h2 className="text-base font-bold text-foreground">Trades &amp; analytics</h2>
-                  <p className="text-xs text-muted-foreground">
-                    Your logged trades only. Calculator history is not included.
-                  </p>
-                </section>
-
+              <div className="animate-slide-up" data-tour-id="journal-trades">
                 <JournalAnalyticsTabs
-                  trades={analyticsFeedTrades}
+                  trades={analyticsTrades}
                   isLoading={isManualTradesLoading}
-                  activeTab={journalTab}
-                  onTabChange={setJournalTab}
                   startingBalance={startingBalance}
                   timeZone={preferredTimeZone}
                   serverStats={serverTradeStats}
                   isStatsBackfilling={isTradeStatsBackfilling}
                   serverPerformance={tradePerformanceSummary}
-                  feedTrades={analyticsFeedTrades}
                   canLoadMoreTrades={canLoadMoreTrades}
-                  isLoadingMoreTrades={isLoadingMoreTrades}
-                  onLoadMoreTrades={loadMoreTrades}
                   onAddTrade={openLogChooser}
-                  onEditTrade={(trade) => {
-                    if (activeJournal?.isReadOnly) { openPro("Edit this journal"); return; }
-                    setTradeToEdit(trade);
-                    setOpenNotebookAfterManualSave(false);
-                    setIsTradeSheetOpen(true);
-                  }}
-                  onDeleteTrade={setTradeToDelete}
                 />
               </div>
             ) : null}
@@ -537,12 +487,18 @@ const Journal = () => {
                           <button
                             type="button"
                             onClick={() => navigate(`/journal/trade/${trade.id}`)}
-                            className="mt-3 w-full rounded-xl bg-background px-3 py-2.5 text-left transition active:opacity-70"
+                            className="mt-3 w-full text-left transition active:opacity-70"
                           >
-                            <p className="text-[11px] font-semibold text-foreground">{notebookStatus}</p>
-                            <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
-                              {trade.journal_preview || trade.notes || "Open the notebook to add before/after charts, reasoning, and lessons."}
-                            </p>
+                            {trade.journal_preview || trade.notes ? (
+                              <>
+                                <p className="text-[11px] font-semibold text-muted-foreground">{notebookStatus}</p>
+                                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
+                                  {trade.journal_preview || trade.notes}
+                                </p>
+                              </>
+                            ) : (
+                              <p className="text-[11px] font-semibold text-muted-foreground">{notebookStatus} →</p>
+                            )}
                           </button>
                         </article>
                       );

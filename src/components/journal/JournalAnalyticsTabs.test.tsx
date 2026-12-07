@@ -15,9 +15,7 @@ const stats: JournalTradeStatsSnapshot = {
   maxConsecutiveLosses: 1, maxDrawdown: -1, processedTrades: 10000, updatedAtMs: 1,
 };
 const props = {
-  trades: [], feedTrades: [], isLoading: false, activeTab: "overview" as const,
-  onTabChange: vi.fn(), onAddTrade: vi.fn(), onEditTrade: vi.fn(), onDeleteTrade: vi.fn(),
-  canLoadMoreTrades: true, onLoadMoreTrades: vi.fn(),
+  trades: [], isLoading: false, onAddTrade: vi.fn(), canLoadMoreTrades: true,
 };
 
 describe("paginated journal analytics", () => {
@@ -30,12 +28,12 @@ describe("paginated journal analytics", () => {
   it("uses lifetime totals even when the loaded page contains only notebook drafts", () => {
     render(<JournalAnalyticsTabs {...props} serverStats={stats} />);
     expect(screen.getByText(/10000 closed with/)).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Load older trades" })).toBeInTheDocument();
+    expect(screen.getByText("Net P&L")).toBeInTheDocument();
     expect(screen.queryByText("No trades logged yet")).not.toBeInTheDocument();
   });
 
   it("waits for complete performance data instead of deriving insights from a page", () => {
-    render(<JournalAnalyticsTabs {...props} activeTab="insights" serverStats={stats} />);
+    render(<JournalAnalyticsTabs {...props} serverStats={stats} />);
     expect(screen.getByRole("status")).toHaveTextContent("Preparing complete performance history");
     expect(screen.queryByText("By Strategy")).not.toBeInTheDocument();
   });
