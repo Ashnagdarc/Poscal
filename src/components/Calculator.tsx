@@ -22,6 +22,7 @@ import { useCurrency } from "@/contexts/CurrencyContext";
 import type { User } from "@/contexts/AuthContext";
 import { pipsToPrices, pricesToPips } from "@/lib/calculatorModeSync";
 import { getStopLossUnitLabel } from "@/lib/instrumentSpecs";
+import { applyTheme } from "@/lib/theme";
 import {
   calculatePositionSize,
   getInstrumentSpec,
@@ -322,7 +323,7 @@ export const Calculator = ({
     // Apply saved theme
     const savedTheme = localStorage.getItem("theme");
     if (savedTheme === "dark") {
-      document.documentElement.classList.add("dark");
+      applyTheme(true);
     }
   }, []);
 
@@ -689,18 +690,18 @@ export const Calculator = ({
       <main id="main-content" className="mx-auto w-full max-w-2xl px-6 pb-8 md:max-w-3xl">
         {/* Result first — hero outcome */}
         <section className="animate-scale-in mb-6">
-          <div className="rounded-3xl bg-foreground px-6 py-7 text-background">
-            <p className="mb-1 text-center text-sm font-medium opacity-60">Position size</p>
+          <div className="rounded-3xl bg-ink-surface px-6 py-7 text-ink-surface-foreground">
+            <p className="mb-1 text-center text-sm font-medium opacity-75">Position size</p>
             <p className="text-center font-display text-5xl font-bold tracking-tight">
               <AnimatedNumber value={calculation.positionSize} />
             </p>
             <p className="mt-1 text-center text-lg font-medium opacity-80">lots</p>
 
-            <div className="my-5 h-px bg-background/20" />
+            <div className="my-5 h-px bg-ink-surface-foreground/20" />
 
             <div className="grid grid-cols-2 gap-4">
               <div className="text-center">
-                <p className="mb-1 text-xs font-medium opacity-60">
+                <p className="mb-1 text-xs font-medium opacity-75">
                   Risk ({riskDisplayCurrency.code})
                 </p>
                 <p className="text-lg font-semibold">
@@ -712,7 +713,7 @@ export const Calculator = ({
                 </p>
               </div>
               <div className="text-center">
-                <p className="mb-1 text-xs font-medium opacity-60">Units</p>
+                <p className="mb-1 text-xs font-medium opacity-75">Units</p>
                 <p className="text-lg font-semibold">
                   <AnimatedNumber value={calculation.units} decimals={0} />
                 </p>
@@ -721,19 +722,19 @@ export const Calculator = ({
 
             {calculation.rewardToRisk > 0 && (
               <>
-                <div className="my-5 h-px bg-background/20" />
+                <div className="my-5 h-px bg-ink-surface-foreground/20" />
                 <div className="grid grid-cols-2 gap-4">
                   <div className="text-center">
                     <div className="mb-1 flex items-center justify-center gap-1">
-                      <Target className="h-3 w-3 opacity-60" />
-                      <p className="text-xs font-medium opacity-60">R:R</p>
+                      <Target className="h-3 w-3 opacity-75" />
+                      <p className="text-xs font-medium opacity-75">R:R</p>
                     </div>
                     <p className="text-lg font-semibold">
                       <AnimatedNumber value={calculation.rewardToRisk} decimals={1} prefix="1:" />
                     </p>
                   </div>
                   <div className="text-center">
-                    <p className="mb-1 text-xs font-medium opacity-60">
+                    <p className="mb-1 text-xs font-medium opacity-75">
                       Potential ({riskDisplayCurrency.code})
                     </p>
                     <p className="text-lg font-semibold">
@@ -915,7 +916,7 @@ export const Calculator = ({
                   }
                 }}
                 disabled={!customRiskInput || parseFloat(customRiskInput) <= 0}
-                className="h-11 rounded-xl bg-foreground px-5 text-sm font-semibold text-background transition-all active:scale-95 disabled:opacity-50"
+                className="h-11 rounded-xl bg-ink-surface px-5 text-sm font-semibold text-ink-surface-foreground transition-all active:scale-95 disabled:opacity-50"
               >
                 Set
               </button>

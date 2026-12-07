@@ -84,3 +84,6 @@ docs/security-audit-*/
 docs/PRODUCT_AUDIT_*
 
 .env.selfhosted
+
+# Local UI rebuild verification screenshots (not deliverables)
+.ui-rebuild-shots/

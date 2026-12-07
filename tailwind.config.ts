@@ -55,6 +55,15 @@ export default {
           DEFAULT: "hsl(var(--card))",
           foreground: "hsl(var(--card-foreground))",
         },
+        mint: {
+          DEFAULT: "hsl(var(--mint))",
+          foreground: "hsl(var(--mint-foreground))",
+          soft: "hsl(var(--mint-soft))",
+        },
+        ink: {
+          surface: "hsl(var(--ink-surface))",
+          "surface-foreground": "hsl(var(--ink-surface-foreground))",
+        },
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -63,6 +72,7 @@ export default {
         xl: "calc(var(--radius) + 4px)",
         "2xl": "calc(var(--radius) + 8px)",
         "3xl": "calc(var(--radius) + 16px)",
+        hero: "calc(var(--radius) + 8px)",
       },
       boxShadow: {
         soft: "var(--shadow-soft)",

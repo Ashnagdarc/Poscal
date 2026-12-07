@@ -25,75 +25,89 @@ html[data-font="markets"] {
 
 @layer base {
   :root {
-    --background: 40 20% 98%;
-    --foreground: 200 15% 10%;
+    /* Poscal v3 — values sampled from the approved reference: lavender-grey field,
+       green-black ink, spring-mint accent. */
+    --background: 270 14% 91%;
+    --foreground: 162 23% 11%;
 
-    --card: 40 16% 96%;
-    --card-foreground: 200 15% 10%;
+    --card: 270 19% 94%;
+    --card-foreground: 162 23% 11%;
 
-    --popover: 40 20% 98%;
-    --popover-foreground: 200 15% 10%;
+    --popover: 270 19% 94%;
+    --popover-foreground: 162 23% 11%;
 
-    --primary: 200 15% 10%;
-    --primary-foreground: 40 20% 98%;
+    --primary: 162 23% 11%;
+    --primary-foreground: 270 19% 94%;
 
-    --secondary: 40 12% 93%;
-    --secondary-foreground: 200 15% 10%;
+    --secondary: 270 12% 88%;
+    --secondary-foreground: 162 23% 11%;
 
-    --muted: 40 10% 93%;
-    --muted-foreground: 200 8% 42%;
+    --muted: 270 10% 89%;
+    --muted-foreground: 160 8% 39%;
 
-    --accent: 173 42% 92%;
-    --accent-foreground: 173 55% 22%;
+    --accent: 163 45% 81%;
+    --accent-foreground: 165 43% 21%;
 
-    /* Brand: deep teal — trading tool accent, not violet */
+    /* Brand: deep teal stays the data and interaction colour, not violet. */
     --brand: 173 58% 32%;
     --brand-foreground: 0 0% 100%;
+
+    --mint: 164 81% 67%;
+    --mint-foreground: 165 43% 15%;
+    --mint-soft: 163 45% 81%;
+    --ink-surface: 162 23% 11%;
+    --ink-surface-foreground: 270 14% 91%;
 
     --destructive: 4 72% 48%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 40 10% 88%;
-    --input: 40 10% 88%;
+    --border: 163 8% 82%;
+    --input: 163 8% 82%;
     --ring: 173 58% 32%;
 
-    --radius: 0.875rem;
+    --radius: 1.25rem;
 
-    --shadow-soft: 0 4px 20px -6px hsl(200 15% 10% / 0.08);
-    --shadow-medium: 0 8px 28px -8px hsl(200 15% 10% / 0.12);
+    --shadow-soft: 0 6px 24px -10px hsl(162 23% 11% / 0.1);
+    --shadow-medium: 0 14px 40px -14px hsl(162 23% 11% / 0.16);
     --transition-smooth: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
   }
 
   .dark {
-    --background: 200 14% 6%;
-    --foreground: 40 12% 96%;
+    --background: 160 16% 7%;
+    --foreground: 270 14% 91%;
 
-    --card: 200 12% 10%;
-    --card-foreground: 40 12% 96%;
+    --card: 163 23% 12%;
+    --card-foreground: 270 14% 91%;
 
-    --popover: 200 12% 10%;
-    --popover-foreground: 40 12% 96%;
+    --popover: 163 23% 12%;
+    --popover-foreground: 270 14% 91%;
 
-    --primary: 40 12% 96%;
-    --primary-foreground: 200 14% 8%;
+    --primary: 270 14% 91%;
+    --primary-foreground: 162 23% 11%;
 
-    --secondary: 200 10% 14%;
-    --secondary-foreground: 40 12% 96%;
+    --secondary: 165 17% 14%;
+    --secondary-foreground: 270 14% 91%;
 
-    --muted: 200 10% 14%;
-    --muted-foreground: 200 8% 62%;
+    --muted: 165 15% 16%;
+    --muted-foreground: 159 8% 59%;
 
-    --accent: 173 28% 16%;
-    --accent-foreground: 173 45% 72%;
+    --accent: 165 43% 21%;
+    --accent-foreground: 163 45% 81%;
 
     --brand: 173 52% 42%;
-    --brand-foreground: 200 14% 6%;
+    --brand-foreground: 160 16% 7%;
+
+    --mint: 164 81% 67%;
+    --mint-foreground: 162 23% 11%;
+    --mint-soft: 165 43% 21%;
+    --ink-surface: 165 17% 14%;
+    --ink-surface-foreground: 270 14% 91%;
 
     --destructive: 4 62% 42%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 200 10% 18%;
-    --input: 200 10% 18%;
+    --border: 157 15% 17%;
+    --input: 157 15% 17%;
     --ring: 173 52% 42%;
   }
 }

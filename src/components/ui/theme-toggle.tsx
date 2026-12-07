@@ -2,6 +2,7 @@ import { Moon, Sun } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useHaptics } from "@/hooks/use-haptics";
 import { hasConsent } from "@/lib/consent";
+import { applyTheme } from "@/lib/theme";
 
 interface ThemeToggleProps {
   className?: string;
@@ -22,10 +23,10 @@ export const ThemeToggle = ({ className = "" }: ThemeToggleProps) => {
     lightTap();
 
     if (newValue) {
-      document.documentElement.classList.add("dark");
+      applyTheme(true);
       if (hasConsent("preferences")) localStorage.setItem("theme", "dark");
     } else {
-      document.documentElement.classList.remove("dark");
+      applyTheme(false);
       if (hasConsent("preferences")) localStorage.setItem("theme", "light");
     }
   };
