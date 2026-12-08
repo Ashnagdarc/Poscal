@@ -1,4 +1,4 @@
-import { getProAccess } from "./lib/proAccess";
+import { getEntitlementFlags } from "./lib/proAccess";
 import { getAuthSessionId, getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
@@ -23,7 +23,7 @@ export const viewer = query({
       return null;
     }
 
-    const pro = await getProAccess(ctx, userId);
+    const pro = await getEntitlementFlags(ctx, userId);
     // Privileged fields only from own profile — never fall back to a foreign email match.
     const profile = await findOwnedOrOrphanProfile(ctx.db, userId, user.email);
 
@@ -55,7 +55,7 @@ export const viewerProfile = query({
       return null;
     }
 
-    const pro = await getProAccess(ctx, userId);
+    const pro = await getEntitlementFlags(ctx, userId);
     const profile = await findOwnedOrOrphanProfile(ctx.db, userId, user.email);
     const avatarUrl =
       profile?.avatarUrl ??
