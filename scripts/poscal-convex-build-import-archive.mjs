@@ -18,6 +18,15 @@ const BASE_ZIP = process.env.POSCAL_BASE_ZIP ?? path.join(ROOT, "poscal-convex-2
 const WORK = process.env.POSCAL_WORK_DIR ?? path.join(ROOT, "work-2026-12-07");
 const OUT = process.env.POSCAL_ARCHIVE_OUT ?? path.join(ROOT, "poscal-convex-2026-12-07.zip");
 const EXTS = { "image/jpeg": "jpeg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
+// A blob lives on whichever Convex deployment last served it: everything written after the
+// 2026-12-07 cutover is on the live cloud box, and older rows may still name the frozen
+// self-hosted rollback box. Exact hosts only, so a stray URL in dumped data can't turn this
+// into a fetch of somewhere arbitrary.
+const ALLOWED_BLOB_HOSTS = new Set([
+  "tangible-cricket-414.eu-west-1.convex.cloud",
+  "convex.poscalfx.com",
+  "convex-http.poscalfx.com",
+]);
 
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("base64");
 const readJsonl = (file) =>
@@ -124,7 +133,7 @@ for (const id of missing) {
   const uuid = url.match(/\/api\/storage\/([0-9a-f-]{36})/)?.[1];
   if (!uuid) throw new Error(`${table} ${id}: ${url} has no storage uuid`);
   const source = new URL(url);
-  if (source.hostname !== "convex.poscalfx.com" && source.hostname !== "convex-http.poscalfx.com")
+  if (!ALLOWED_BLOB_HOSTS.has(source.hostname))
     throw new Error(`${table} ${id}: refusing to fetch foreign host ${source.hostname}`);
   const res = await fetch(`${source.origin}/api/storage/${uuid}`);
   if (!res.ok) throw new Error(`${table} ${id}: fetch ${res.status} from ${source.origin}`);
