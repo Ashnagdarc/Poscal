@@ -1,8 +1,43 @@
 # Convex team migration runbook
 
 Goal: move Poscal's production database to a **new Convex team** so the monthly usage meters
-restart, and use the move to leave the 1.3x non-US billing region behind. Written 2026-12-08
-before any step was executed. Nothing here deletes the current team — it stays as the rollback.
+restart, and use the move to leave the 1.3x non-US billing region behind.
+
+## Created 2026-12-08 (nothing has been imported yet)
+
+- Team `poscal-hq` → project `poscal-live` → prod deployment **`decisive-kudu-477`**, region
+  **US East (N. Virginia)** → `https://decisive-kudu-477.convex.cloud` and
+  `https://decisive-kudu-477.convex.site`.
+- **The US hosts have no region segment in the URL.** Every place that builds
+  `https://<name>.eu-west-1.convex.cloud` needs the shape fixed, not just the name swapped:
+  `scripts/guard-convex-target.mjs:7-8` and the build defaults in `server/production.ts:25-33`.
+- Deploy key `poscal-hq-prod-deploy-1` is stored in `.env.convex-cloud-prod-2` (mode 0600,
+  ignored by `.gitignore:66`). The old `.env.convex-cloud-prod` stays as the rollback handle.
+- Warning-only usage limits now exist where previously there were none: `decisive-kudu-477`
+  Database I/O 1 GB/month and 1 GB/day, Data egress 1 GB/month (a day at 1 GB is the Dec 8
+  signature); `tangible-cricket-414` Database I/O 3 GB/month plus egress 1 GB/month. All are
+  `warning`, never `disable` — `disable` pauses the deployment, which is the outage we are
+  trying to avoid.
+
+## Two rules that decide whether the new meter survives
+
+1. **One import, ever, into `poscal-hq`.** Importing re-writes every document and every index row,
+   and that charges the new team. Importing yesterday's archive now as a "rehearsal" and then the
+   fresh data at cutover would spend the new allowance twice, before a single user arrives.
+   Rehearse the pipeline against the self-hosted staging deployment instead, and offline.
+2. **No `convex deploy` to `decisive-kudu-477` until the freeze window.** Deploying functions
+   registers the 7 intervals in `convex/crons.ts` — including the 1-minute calendar-alert tick and
+   the 10-minute ingest — and they start metering an empty deployment immediately. Code and data
+   land together, in that window.
+
+## Yesterday's backup: what it is good for
+
+`poscal-backups/cloud-2026-12-07-tangible/snapshot_tangible-cricket-414_*.zip` (22.9 MB, taken
+16:33 UTC on 2026-12-07) and `poscal-convex-2026-12-07.zip` are useful as the **pinned table-id and
+blob base**, as the rehearsal fixture, and as a rollback reference. They are **not** usable as the
+source of the move: they are ~19 hours stale, so importing them would silently roll every user back
+to yesterday and drop a full day of journals, trades and signups. The rows must come from a fresh
+dump of the live deployment inside the freeze window.
 
 ## Measured starting state (2026-12-08, `npx convex deployment usage --env-file .env.convex-cloud-prod`)
 
@@ -22,25 +57,34 @@ before any step was executed. Nothing here deletes the current team — it stays
 
 ## Only Daniel can do these
 
-1. **Create the team** — the CLI has no `team` command; use <https://dashboard.convex.dev> →
-   Create team. Give it a slug, no card attached. Then tell me the slug.
-2. **Approve the Openship panel OAuth** request Qoder already opened, because the maintenance
-   freeze and the final release both need a panel build.
+1. ~~Create the team~~ — **done**, `poscal-hq`, and the deployment exists (see above).
+2. **Approve the Openship panel OAuth** — Qoder opens the consent page; the pasted link is useless
+   because it carries a 10-minute `exp` and the callback only answers on a localhost port Qoder
+   holds. Re-running `authorize` is safe while the connector reads `ready`. The move needs a panel
+   build twice: once for the maintenance freeze, once for the final release.
 3. **Accept the freeze window** (step B1). Roughly 20-45 minutes where nobody can sign in or
    write to a journal. This is the only way to move 850 users without losing writes, which is
    exactly what happened on 2026-12-07: rows written between the export and the deletion were
    unrecoverable except through Convex support.
+4. **Move the Paystack webhook** in his Paystack dashboard (step B4) — that account is not
+   reachable from here, and no card or key detail should be pasted into chat.
 
 ## Phase A — build the new deployment with no user impact
 
-A1. Create project and production deployment in the new team, **US region** (region cannot be
-    changed later, and EU bills 1.3x):
-    `npx convex project create poscal-live --team <new-team-slug>` then
-    `npx convex deployment create main --type prod --region <us-region>` — confirm the exact
-    region slug from the CLI prompt rather than guessing it.
-A2. Save the deploy key to a **new** gitignored file `.env.convex-cloud-prod-2`. Never overwrite
-    `.env.convex-cloud-prod` while the old deployment is live; that file is the rollback handle.
-A3. Dump from the live cloud deployment, not from `convex export` alone, and keep the queue out:
+A1. **Done** — `poscal-hq:poscal-live:main` = `decisive-kudu-477`, US East.
+A2. **Done** — key in `.env.convex-cloud-prod-2`; `.env.convex-cloud-prod` is untouched while the
+    old deployment is live, because that file is the rollback handle.
+A2b. Prepare the code side now, merge it, but do not release it: a branch of constants for the new
+    hosts (`guard-convex-target.mjs`, `server/production.ts` defaults, `AGENTS.md`), verified with
+    `npm run build:openship` against `VITE_CONVEX_URL=https://decisive-kudu-477.convex.cloud`.
+A2c. Rehearse the whole import offline and against staging only:
+    `scripts/poscal-convex-build-import-archive.mjs` on yesterday's dump, then
+    `scripts/import-convex-ready-data.sh` with `CONVEX_IMPORT_DEPLOYMENT_FLAG` pointed at the
+    self-hosted staging box. That proves ids, formats and counts without touching either meter.
+A3. Dump from the live cloud deployment, not from `convex export` alone, and keep the queue out.
+    **Do this inside the freeze, not as preparation:** a full read of every table is roughly the
+    same order of Database I/O as a month of organic traffic, and the team being read from is still
+    serving 850 users until B5. The dump is the last thing taken before the switch, not the first.
     `POSCAL_DUMP_ENV_FILE=.env.convex-cloud-prod POSCAL_DUMP_OUT=../poscal-backups/dump-<date> \
      node scripts/poscal-convex-dump.mjs`
     `notificationQueue` is skipped by default on purpose — importing 5.4K queued notifications
@@ -65,8 +109,8 @@ A7. Copy the env vars the code reads with `scripts/poscal-convex-sync-env.mjs --
     REQUIRE_EMAIL_VERIFICATION SITE_URL VAPID_PRIVATE_KEY VAPID_PUBLIC_KEY VAPID_SUBJECT`.
     `JWKS` + `JWT_PRIVATE_KEY` are the ones that decide whether anyone can sign in, and `SITE_URL`
     has to be rewritten to the new `.convex.site` host or auth callbacks land on the old box.
-A8. Smoke-test the new deployment directly (a throwaway frontend build pointed at it, or
-    `npx convex run status:get`): one sign-in, one journal read, one journal write, one push.
+A8. Nothing runs against `decisive-kudu-477` until the window: an auth/journal/push smoke test
+    needs deployed code, and deployed code arms the crons. That test belongs in B3-B5.
 
 ## Phase B — cut over
 
