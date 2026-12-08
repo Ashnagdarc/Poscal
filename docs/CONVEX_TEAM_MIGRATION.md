@@ -80,10 +80,11 @@ A2b. Prepare the host change on a **long-lived branch that stays unmerged until 
     could not be shipped, and `POSCAL_PRODUCTION_APPROVAL` would name the wrong host. Verify the
     branch by building against it, not by releasing it:
     `VITE_CONVEX_URL=https://decisive-kudu-477.convex.cloud npm run build:openship`.
-A2c. Rehearse the whole import offline and against staging only:
-    `scripts/poscal-convex-build-import-archive.mjs` on yesterday's dump, then
-    `scripts/import-convex-ready-data.sh` with `CONVEX_IMPORT_DEPLOYMENT_FLAG` pointed at the
-    self-hosted staging box. That proves ids, formats and counts without touching either meter.
+A2c. Rehearse the archive build offline, then import it into an **empty** deployment only.
+    `scripts/import-convex-ready-data.sh` uses `convex import --append`, so pointing it at the
+    shared staging box would mix production rows into staging ids and make staging untrustworthy
+    for the next test. Create a throwaway `rehearsal` deployment in `poscal-hq` for this and delete
+    it after; its meter cost is the price of the rehearsal and should be counted against rule 1.
 A3. Dump from the live cloud deployment, not from `convex export` alone, and keep the queue out.
     **Do this inside the freeze, not as preparation:** a full read of every table is roughly the
     same order of Database I/O as a month of organic traffic, and the team being read from is still
