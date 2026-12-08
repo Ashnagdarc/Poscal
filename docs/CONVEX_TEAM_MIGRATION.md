@@ -97,6 +97,14 @@ A4. Build the import archive with **pinned table ids** (`poscal-convex-build-imp
     `POSCAL_BASE_ZIP=../poscal-backups/poscal-convex-2026-10-19.zip`). Table ids are allocated at
     import time; a fresh registry renumbers them and orphans every `_storage` reference, which is
     how avatars get lost.
+    The builder fetches any blob the base archive lacks, and it only trusted the frozen
+    self-hosted hosts — every stored avatar URL now names the live cloud box, so that guard threw.
+    Fixed in PR #49 by an explicit host allowlist; verified red/green against a synthetic dump
+    (`refusing to fetch foreign host tangible-cricket-414...` became `fetch 404 ...`, and a real
+    live avatar returns `200 image/jpeg` with no auth).
+    Measured on 2026-12-08 so the fetch cost is known in advance: 851 users, 851 profiles, 72 rows
+    carrying an `avatarUrl` (all on `tangible-cricket-414.eu-west-1.convex.cloud`), 36 distinct
+    avatar storage ids, 41 `_storage` blobs on the deployment, 35 blobs in the base archive.
 A5. Import into the new deployment **before** deploying functions, then deploy code so the schema
     and indexes match: `npx convex import --env-file .env.convex-cloud-prod-2 <archive>` then
     `npx convex deploy --env-file .env.convex-cloud-prod-2`. This is the order that worked on
@@ -111,8 +119,22 @@ A7. Copy the env vars the code reads with `scripts/poscal-convex-sync-env.mjs --
     EMAIL_FROM JWKS JWT_PRIVATE_KEY NEWS_INGEST_SECRET NOTIFICATION_WORKER_SECRET
     PAYMENT_SYNC_SECRET PAYSTACK_SECRET_KEY PRICE_INGEST_SECRET PRO_APP_ORIGIN PRO_PAYMENT_MODE
     REQUIRE_EMAIL_VERIFICATION SITE_URL VAPID_PRIVATE_KEY VAPID_PUBLIC_KEY VAPID_SUBJECT`.
-    `JWKS` + `JWT_PRIVATE_KEY` are the ones that decide whether anyone can sign in, and `SITE_URL`
-    has to be rewritten to the new `.convex.site` host or auth callbacks land on the old box.
+    Correction measured on 2026-12-08 (this step previously said the opposite): `SITE_URL` is
+    `https://poscalfx.com`, the user-facing app origin, and must **not** be rewritten. The var that
+    carries the old backend host is `CONVEX_SITE_URL`. `JWKS` (396 chars) and `JWT_PRIVATE_KEY`
+    (1,703 chars) contain zero occurrences of the old hostname, checked count-only without printing
+    values, so copying them unchanged is safe and `NO_REWRITE` is correct.
+A7b. After the import and the function deploy, run `convex/storageHostMigration.ts`
+    `rewriteStorageHosts` against the **new** deployment with
+    `{"target":"https://decisive-kudu-477.convex.cloud"}`. Stored `avatarUrl` strings are absolute
+    and the UI renders them directly (`AuthContext` reads `viewer.avatarUrl`), so they still name
+    the old box after import; the new CSP does not allow the old host in `img-src`, so avatars
+    break without this. Scope is correct as written: `users` + `profiles` are the only tables whose
+    stored URL is rendered. `calculatorHistory` also stores `/api/storage/` URLs, but the UI never
+    reads them — `convex/calculatorHistory.ts:257` resolves `screenshotStorageIds` through
+    `ctx.storage.getUrl()` at read time, which always yields the serving deployment's host.
+    `tradeJournalAttachments` are R2 objects (`storageProvider: "r2"` + `objectKey`), so journal
+    screenshots survive the move untouched.
 A8. Nothing runs against `decisive-kudu-477` until the window: an auth/journal/push smoke test
     needs deployed code, and deployed code arms the crons. That test belongs in B3-B5.
 

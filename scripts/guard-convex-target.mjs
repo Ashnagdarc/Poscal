@@ -1,11 +1,13 @@
 import { pathToFileURL } from "node:url";
 
-// Cutover 2026-12-07: production moved from self-hosted Convex on the Openship VPS to
-// Convex Cloud (eu-west-1). The old backend keeps its data untouched as the rollback
-// source, so it stays reachable for read-only verification but must never receive code.
-export const PRODUCTION_DEPLOYMENT = "tangible-cricket-414";
-export const PRODUCTION_URL = `https://${PRODUCTION_DEPLOYMENT}.eu-west-1.convex.cloud`;
-export const PRODUCTION_SITE_URL = `https://${PRODUCTION_DEPLOYMENT}.eu-west-1.convex.site`;
+// Cutover 2026-12-08: production moved to the poscal-hq team in US East. US deployments carry no
+// region segment in the hostname, unlike the eu-west-1 box this replaced, so these hosts are
+// built differently from the pre-cutover ones.
+// tangible-cricket-414 stays warm as the rollback source. It is no longer an approved target, so
+// a build naming it falls into the unknown-host rejection below.
+export const PRODUCTION_DEPLOYMENT = "decisive-kudu-477";
+export const PRODUCTION_URL = `https://${PRODUCTION_DEPLOYMENT}.convex.cloud`;
+export const PRODUCTION_SITE_URL = `https://${PRODUCTION_DEPLOYMENT}.convex.site`;
 export const LEGACY_SELF_HOSTED_URL = "https://convex.poscalfx.com";
 
 const READ_ONLY_ACTIONS = new Set(["export", "run"]);
