@@ -27,8 +27,11 @@ const only = arg("--only", "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-const rewriteTarget = arg("--rewrite-target", "https://tangible-cricket-414.eu-west-1.convex.site");
-const rewriteOld = arg("--rewrite-old", "https://convex-http.poscalfx.com");
+// The 2026-12-08 move copies from the eu-west-1 box, so both ends of the rewrite name that
+// transition. Only CONVEX_SITE_URL carries the old backend host; SITE_URL and PRO_APP_ORIGIN are
+// the user-facing app origin and must stay https://poscalfx.com.
+const rewriteTarget = arg("--rewrite-target", "https://decisive-kudu-477.convex.site");
+const rewriteOld = arg("--rewrite-old", "https://tangible-cricket-414.eu-west-1.convex.site");
 // PRO_APP_ORIGIN is the user-facing app origin, not the backend, so it must not be rewritten.
 const NO_REWRITE = new Set(["PRO_APP_ORIGIN", "JWKS", "JWT_PRIVATE_KEY", "VAPID_SUBJECT"]);
 
