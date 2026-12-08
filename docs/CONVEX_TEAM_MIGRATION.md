@@ -3,7 +3,30 @@
 Goal: move Poscal's production database to a **new Convex team** so the monthly usage meters
 restart, and use the move to leave the 1.3x non-US billing region behind.
 
-## Created 2026-12-08 (nothing has been imported yet)
+## Status: moved on 2026-12-08
+
+`poscal-hq:poscal-live:main` = **`decisive-kudu-477`** is the live production backend. Checked
+after the release: `scripts/guard-convex-target.mjs` accepts only that deployment (and rejects the
+key in `.env.convex-cloud-prod`), the released frontend's CSP `connect-src` names
+`https://decisive-kudu-477.convex.cloud` and `.site`, and an unsigned `POST` to
+`https://decisive-kudu-477.convex.site/billing/paystack-webhook` returns `401 Invalid webhook`
+while the same route on the frozen eu-west box returns `502`.
+
+Still open after the move:
+
+- **B4 needs Daniel's hands** — the Paystack dashboard webhook URL and its secret. A dead webhook
+  does not stop payments: `proPayments.reconcileDue` polls Paystack `/transaction/verify/<ref>`
+  every minute. What the webhook carries and polling does not is `refund.processed` and
+  `charge.dispute.*` review marking (`convex/proBilling.ts`), plus instant confirmation.
+- Phase C: this branch re-points `AGENTS.md`, `docs/DATABASE_RELEASE_AND_RECOVERY.md`, the
+  `deploy-convex.mjs` production env file and the CSP test at the new box.
+- Rotate the previous production deploy key, and take one final export of `tangible-cricket-414`
+  before it is decommissioned (keep until >=2027-01-05).
+- The Vercel surface could not be checked from here on 2026-12-08: `poscal-preview.vercel.app`
+  resolved but the TCP connection timed out, so whether its environment still names the eu-west
+  box is **unknown**, not verified.
+
+## Created 2026-12-08 (notes taken before the import)
 
 - Team `poscal-hq` → project `poscal-live` → prod deployment **`decisive-kudu-477`**, region
   **US East (N. Virginia)** → `https://decisive-kudu-477.convex.cloud` and
@@ -74,10 +97,12 @@ dump of the live deployment inside the freeze window.
 A1. **Done** — `poscal-hq:poscal-live:main` = `decisive-kudu-477`, US East.
 A2. **Done** — key in `.env.convex-cloud-prod-2`; `.env.convex-cloud-prod` is untouched while the
     old deployment is live, because that file is the rollback handle.
-A2b. Prepare the host change on a **long-lived branch that stays unmerged until B3**. Landing it
-    early would repoint `scripts/guard-convex-target.mjs` and `npm run convex:deploy:production`
-    away from `tangible-cricket-414`, so any urgent fix for the users still on the old deployment
-    could not be shipped, and `POSCAL_PRODUCTION_APPROVAL` would name the wrong host. Verify the
+A2b. **Done** — the host change landed with the move. `scripts/deploy-convex.mjs` now defaults
+    production to `.env.convex-cloud-prod-2`, so `npm run convex:deploy:production` cannot read the
+    frozen box's key by accident, and the guard rejects that key anyway
+    (`Production deploy must target decisive-kudu-477, got tangible-cricket-414`). Landing it early
+    was the original risk: it repoints the guard and the approval string away from
+    `tangible-cricket-414`, so an urgent fix for users still on the old deployment could not ship. Verify the
     branch by building against it, not by releasing it:
     `VITE_CONVEX_URL=https://decisive-kudu-477.convex.cloud npm run build:openship`.
 A2c. Rehearse the archive build offline, then import it into an **empty** deployment only.
@@ -163,6 +188,9 @@ B6. Lift the gate only after B5 passes. Journal writes are the thing to check fi
   migration and the 2026-10-19 archive is already stranded on the frozen VPS box.
 - Update `AGENTS.md` hosting section, `docs/DATABASE_RELEASE_AND_RECOVERY.md`, the guard constants
   and `.gitignore`d env files to name the new team, and record the new reset date.
+  **Partly done 2026-12-08:** the docs, the guard and `deploy-convex.mjs` name `poscal-hq` /
+  `decisive-kudu-477`. The meter-reset anchor for the new team has not been measured, so it is
+  still unrecorded — do not assume the old 2027-01-01 date carried over.
 - Rotate the old production deploy key once nothing points at it any more.
 - Then continue the actual I/O work (calendar/price serving off Convex, reminder sweep by UTC
   offset, retention pruning). A new meter with the same read pattern just postpones the banner to
