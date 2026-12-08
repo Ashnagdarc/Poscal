@@ -46,7 +46,6 @@ type CalendarEvent = {
 };
 
 const EARLIER_PAGE = 8;
-const FETCH_INTERVAL_MS = 2 * 60 * 1000;
 
 /** Three days, centered on the selection, so the strip is the same width on every phone. */
 const visibleDaysFor = (selected: Date) =>
@@ -172,6 +171,8 @@ const News = () => {
     return () => window.clearInterval(timer);
   }, []);
 
+  // One pull per visit. The cron owns the ingest schedule, and the live query
+  // above already pushes a corrected week into this tab the moment a pass writes it.
   useEffect(() => {
     const pull = async () => {
       if (pulling.current) return;
@@ -187,15 +188,6 @@ const News = () => {
     };
 
     void pull();
-    const timer = window.setInterval(() => void pull(), FETCH_INTERVAL_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void pull();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
   }, [refreshCalendar]);
 
   useEffect(() => {
