@@ -1,5 +1,3 @@
-export const LEGACY_SELF_HOSTED_ORIGIN = "https://convex.poscalfx.com";
-
 const PAYSTACK_HOSTED_ORIGINS = [
   "https://*.paystack.co",
   "https://*.paystack.com",
@@ -14,18 +12,9 @@ const PAYSTACK_CONNECT_ORIGINS = [...PAYSTACK_HOSTED_ORIGINS, "wss://*.paystack.
 export type CspInput = {
   convexCloud: string;
   convexSite: string;
-  /**
-   * The frozen self-hosted backend stays warm as the rollback source, so avatars that were
-   * never rewritten to the cloud host still render. Read-only: it is not a connect-src origin.
-   */
-  legacyStorage?: string;
 };
 
-export function buildCsp({
-  convexCloud,
-  convexSite,
-  legacyStorage = LEGACY_SELF_HOSTED_ORIGIN,
-}: CspInput): string {
+export function buildCsp({ convexCloud, convexSite }: CspInput): string {
   const convexWs = convexCloud.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
   return [
     "default-src 'self'",
@@ -50,8 +39,10 @@ export function buildCsp({
       "https://web.push.apple.com",
       ...PAYSTACK_CONNECT_ORIGINS,
     ].join(" "),
+    // The cutover back-fill repointed every stored file URL, so the frozen
+    // self-hosted backend has nothing left for a browser to load.
     [
-      `img-src 'self' data: blob: ${convexCloud} ${legacyStorage}`,
+      `img-src 'self' data: blob: ${convexCloud}`,
       "https://www.googletagmanager.com",
       "https://www.google-analytics.com",
       "https://*.r2.cloudflarestorage.com",
