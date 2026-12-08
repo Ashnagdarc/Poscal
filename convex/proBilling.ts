@@ -146,6 +146,8 @@ export const entitlements = query({
   args: { nowMs: v.optional(v.number()) },
   returns: v.union(accessValidator, v.null()),
   handler: async (ctx, _args) => {
+    // `nowMs` is accepted for older clients only. Trusting a client clock here
+    // would let an expired subscription revive itself.
     const userId = await getVerifiedAuthUserId(ctx);
     return userId ? await getProAccess(ctx, userId) : null;
   },

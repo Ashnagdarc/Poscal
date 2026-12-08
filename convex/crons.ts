@@ -38,10 +38,12 @@ crons.interval(
   {},
 );
 
-// Journal log reminders are timezone-local (20:00). Scan devices every 15 minutes.
+// Journal log reminders are timezone-local and due for a full hour, so an hourly
+// sweep still lands inside every subscriber's window while reading each profile a
+// quarter as often. Duplicate sends are blocked by the per-local-day queue tag.
 crons.interval(
   "journal log reminders",
-  { minutes: 15 },
+  { minutes: 60 },
   internal.tradingSessionNotifications.enqueueDueJournalLogReminders,
   {},
 );

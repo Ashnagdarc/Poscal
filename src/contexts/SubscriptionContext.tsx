@@ -57,9 +57,11 @@ export const SubscriptionProvider: React.FC<{ children: React.ReactNode }> = ({
   const isAuthenticated = authMode === "online_authenticated";
   const [now, setNow] = useState(Date.now());
   const viewer = useQuery(api.users.viewer, isAuthenticated ? {} : "skip");
+  // Stable args keep this subscription in the Convex cache; a changing nowMs made
+  // every clock tick a fresh server read. Expiry is compared against local `now`.
   const liveAccess = useQuery(
     api.proBilling.entitlements,
-    isAuthenticated ? { nowMs: Math.floor(now / 15_000) * 15_000 } : "skip",
+    isAuthenticated ? {} : "skip",
   );
   const cachedAccess = useRef<typeof liveAccess>();
   if (cachedAccess.current && user?.id && cachedAccess.current.userId !== user.id)

@@ -91,6 +91,25 @@ describe("Pro payment ledger", () => {
     });
     await expect(prepare(user)).rejects.toThrow("Payments are switched off");
   });
+  it("ignores the client clock so the query key carries no meaning", async () => {
+    const { t, user, userId } = await setup();
+    const expiresAtMs = Date.now() + 60_000;
+    await t.run((ctx) =>
+      ctx.db.insert("proAccounts", {
+        userId,
+        expiresAtMs,
+        updatedAtMs: Date.now(),
+      }),
+    );
+
+    const withFutureClock = await user.query(api.proBilling.entitlements, {
+      nowMs: expiresAtMs + 60_000,
+    });
+    expect(withFutureClock).toMatchObject({ paid: true, pro: true });
+    expect(await user.query(api.proBilling.entitlements, {})).toEqual(
+      withFutureClock,
+    );
+  });
   it("serializes duplicate checkout requests into one order and one initialization", async () => {
     const { t, user } = await setup();
     const [a, b] = await Promise.all([prepare(user), prepare(user)]);
