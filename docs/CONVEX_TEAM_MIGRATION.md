@@ -74,9 +74,12 @@ dump of the live deployment inside the freeze window.
 A1. **Done** — `poscal-hq:poscal-live:main` = `decisive-kudu-477`, US East.
 A2. **Done** — key in `.env.convex-cloud-prod-2`; `.env.convex-cloud-prod` is untouched while the
     old deployment is live, because that file is the rollback handle.
-A2b. Prepare the code side now, merge it, but do not release it: a branch of constants for the new
-    hosts (`guard-convex-target.mjs`, `server/production.ts` defaults, `AGENTS.md`), verified with
-    `npm run build:openship` against `VITE_CONVEX_URL=https://decisive-kudu-477.convex.cloud`.
+A2b. Prepare the host change on a **long-lived branch that stays unmerged until B3**. Landing it
+    early would repoint `scripts/guard-convex-target.mjs` and `npm run convex:deploy:production`
+    away from `tangible-cricket-414`, so any urgent fix for the users still on the old deployment
+    could not be shipped, and `POSCAL_PRODUCTION_APPROVAL` would name the wrong host. Verify the
+    branch by building against it, not by releasing it:
+    `VITE_CONVEX_URL=https://decisive-kudu-477.convex.cloud npm run build:openship`.
 A2c. Rehearse the whole import offline and against staging only:
     `scripts/poscal-convex-build-import-archive.mjs` on yesterday's dump, then
     `scripts/import-convex-ready-data.sh` with `CONVEX_IMPORT_DEPLOYMENT_FLAG` pointed at the
