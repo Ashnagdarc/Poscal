@@ -2,6 +2,7 @@ import { ProPaywallProvider } from "@/contexts/ProPaywallContext";
 import { ProLaunchPrompt } from "@/components/ProLaunchPrompt";
 import { ConsentBanner } from "@/components/ConsentBanner";
 import { CONSENT_CHANGED_EVENT, hasConsent } from "@/lib/consent";
+import { isVercelAnalyticsHost } from "@/lib/analyticsSurface";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -72,7 +73,7 @@ const ConsentAwareAnalytics = () => {
     return () => window.removeEventListener(CONSENT_CHANGED_EVENT, refresh);
   }, []);
 
-  if (!enabled) return null;
+  if (!enabled || !isVercelAnalyticsHost(window.location.hostname)) return null;
 
   return (
     <Analytics
