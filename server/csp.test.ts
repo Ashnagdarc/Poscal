@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -12,9 +13,16 @@ const directive = (csp: string, name: string) =>
     ?.split(" ")
     .slice(1) ?? [];
 
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+const inlineScriptHashes = (html: string): string[] =>
+  [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map(
+    (match) => `sha256-${createHash("sha256").update(match[1], "utf8").digest("base64")}`,
+  );
+
 const csp = buildCsp({
-  convexCloud: "https://tangible-cricket-414.eu-west-1.convex.cloud",
-  convexSite: "https://tangible-cricket-414.eu-west-1.convex.site",
+  convexCloud: "https://decisive-kudu-477.convex.cloud",
+  convexSite: "https://decisive-kudu-477.convex.site",
 });
 
 describe("production CSP", () => {
@@ -67,12 +75,20 @@ describe("production CSP", () => {
 
   it("derives the Convex origins from configuration", () => {
     const connect = directive(csp, "connect-src");
-    expect(connect).toContain("https://tangible-cricket-414.eu-west-1.convex.cloud");
-    expect(connect).toContain("wss://tangible-cricket-414.eu-west-1.convex.cloud");
-    expect(connect).toContain("https://tangible-cricket-414.eu-west-1.convex.site");
+    expect(connect).toContain("https://decisive-kudu-477.convex.cloud");
+    expect(connect).toContain("wss://decisive-kudu-477.convex.cloud");
+    expect(connect).toContain("https://decisive-kudu-477.convex.site");
     expect(directive(csp, "img-src")).toContain(
-      "https://tangible-cricket-414.eu-west-1.convex.cloud",
+      "https://decisive-kudu-477.convex.cloud",
     );
+  });
+
+  it("authorizes the inline boot script that index.html actually ships", () => {
+    const hashes = inlineScriptHashes(readFileSync(join(root, "index.html"), "utf8"));
+    expect(hashes.length, "index.html is expected to ship an inline boot script").toBeGreaterThan(0);
+    const allowed = directive(csp, "script-src");
+    const unlisted = hashes.filter((hash) => !allowed.includes(`'${hash}'`));
+    expect(unlisted, `script-src refuses ${unlisted.length} inline script(s) in index.html`).toEqual([]);
   });
 
   it("never loads from the frozen self-hosted backend", () => {

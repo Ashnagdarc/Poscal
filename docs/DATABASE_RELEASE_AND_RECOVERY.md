@@ -1,7 +1,7 @@
 # Database release and recovery policy
 
 Poscal production data lives in the Convex Cloud deployment
-`tangible-cricket-414` (eu-west-1, free tier) since the 2026-12-07 cutover.
+`decisive-kudu-477` (team `poscal-hq`, free tier) since the 2026-12-08 team move.
 Branch testing, schema rehearsal and migration development must never use that
 deployment.
 
@@ -11,14 +11,15 @@ deployment.
 | --- | --- | --- | --- |
 | Development | local Convex or a developer-only deployment | synthetic data | normal implementation work |
 | Staging | `https://convex-staging.poscalfx.com` (self-hosted) | synthetic or explicitly approved snapshot | release and migration rehearsal |
-| Production | `https://tangible-cricket-414.eu-west-1.convex.cloud` on Convex Cloud | live user data | reviewed releases only |
+| Production | `https://decisive-kudu-477.convex.cloud` on Convex Cloud | live user data | reviewed releases only |
+| Previous production | `tangible-cricket-414` (eu-west, **frozen**) | the 2026-12-07 cutover copy, plus any writes it took before it stopped | rollback until >=2027-01-05; never app traffic |
 | Rollback source | `https://convex.poscalfx.com` (self-hosted, **frozen**) | the pre-cutover copy, untouched | rollback and read-only comparison only; never app traffic |
 
 Production is the only writable deployment. The repository guard approves
-`*.convex.cloud` only for `tangible-cricket-414`; builds that still point at the
-frozen self-hosted host fail, and so do deploys, imports and any non-read action
-against it. The `Convex Cloud DR refresh` workflow predates the cutover and still
-pins the frozen host as its source — treat it as stale until it is reworked.
+`*.convex.cloud` only for `decisive-kudu-477`; builds that still point at a frozen
+host fail, and so do deploys, imports and any non-read action against either frozen
+backend. The `Convex Cloud DR refresh` workflow predates the cloud cutover and still
+pins the frozen self-hosted host as its source — treat it as stale until it is reworked.
 
 The current Openship host is not an appropriate place for another permanent
 Convex installation without a capacity change: staging should run on a separate
@@ -39,8 +40,9 @@ server so a production host outage cannot take out both environments.
 6. Merge only after review. Before a production backend release, create and
    verify a fresh off-server backup.
 7. For the approved release invocation only, set
-   `POSCAL_PRODUCTION_APPROVAL=deploy:tangible-cricket-414`, then run
-   `npm run convex:deploy:production`.
+   `POSCAL_PRODUCTION_APPROVAL=deploy:decisive-kudu-477`, then run
+   `npm run convex:deploy:production` (it reads `.env.convex-cloud-prod-2`; override the
+   file with `POSCAL_CONVEX_ENV_FILE` only for a deliberate exception).
 
 8. Verify sign-in, user counts, journal reads/writes, billing access and error
    logs. Roll forward or restore using the incident flow below.
@@ -63,7 +65,9 @@ blocks writers and has repeatedly taken the service down. Production has two
 distinct backup needs:
 
 1. **Portable data recovery:** `npx convex export --include-file-storage` against
-   `tangible-cricket-414`, stored off-instances. This is the live backup path.
+   `decisive-kudu-477` (`.env.convex-cloud-prod-2`), stored off-instances. This is the
+   live backup path. Before the frozen eu-west box is decommissioned, export it once
+   more so any write it accepted after the move is not lost with it.
 2. **Infrastructure recovery (legacy):** Openship still snapshots the frozen
    self-hosted volumes to the private `r2-poscal-backups` destination. That copy
    is the pre-cutover state and stops advancing on the day of the flip.
@@ -81,7 +85,13 @@ only after the newest run is `Succeeded`, has a non-zero archive size, and the
 R2 destination verification is current. At least two successful copies must
 remain after any manual deletion.
 
-## Cutover provenance (2026-12-07)
+## Cutover provenance (2026-12-07 cloud cutover, 2026-12-08 team move)
+
+`decisive-kudu-477` took its data in **one** `npx convex import` of an archive built from a
+fresh dump of `tangible-cricket-414` inside the freeze window, with the table ids pinned to
+the 2026-10-19 base archive, and `convex deploy` only **after** the import. The same rules as
+below apply to that step, including leaving `notificationQueue` out. `docs/CONVEX_TEAM_MIGRATION.md`
+records the counts recorded on both sides at the time of the move.
 
 `tangible-cricket-414` was loaded from a per-table dump of the frozen backend
 (`scripts/poscal-convex-dump.mjs`), normalised to the exact number encoding
@@ -110,7 +120,7 @@ The `Convex Cloud DR refresh` workflow predates the cutover: it pins the frozen
 self-hosted host as its source and `helpful-sturgeon-546` as its destination, and
 the scheduled copy is paused because the owning Convex team exceeded its free-plan
 database allowance. It does not back up current production and must not be
-described as doing so until it is re-pointed at `tangible-cricket-414`.
+described as doing so until it is re-pointed at `decisive-kudu-477`.
 
 Required GitHub Actions secrets:
 

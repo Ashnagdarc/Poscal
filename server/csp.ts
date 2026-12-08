@@ -20,7 +20,9 @@ export function buildCsp({ convexCloud, convexSite }: CspInput): string {
     "default-src 'self'",
     [
       "script-src 'self'",
-      "'sha256-owAtiryeeynyETMCxJ9glbgLtzEawuKtrpDGb4kgkiU='",
+      // Authorizes the pre-paint theme/font script in index.html; csp.test.ts recomputes
+      // this digest from that file, so editing the script has to update this line.
+      "'sha256-s15BMJx8hwek+Sf7OtTC85UVwWCHV6Y4Awv8R9rrNok='",
       "https://www.googletagmanager.com",
       "https://storage.googleapis.com",
       ...PAYSTACK_SCRIPT_ORIGINS,

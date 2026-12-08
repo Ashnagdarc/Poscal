@@ -10,11 +10,12 @@ if (!new Set(["staging", "production"]).has(target)) {
   process.exit(1);
 }
 
-// Production is the Convex Cloud deployment since the 2026-12-07 cutover; only staging
-// still runs self-hosted, so the two targets read different environment files.
+// Production is the poscal-hq Convex Cloud deployment (`decisive-kudu-477`) since the 2026-12-08
+// team move; only staging still runs self-hosted, so the two targets read different environment
+// files. `.env.convex-cloud-prod` belongs to the frozen eu-west box and is a rollback handle.
 const envFile = resolve(
   process.env.POSCAL_CONVEX_ENV_FILE
-    || (target === "staging" ? ".env.staging.local" : ".env.convex-cloud-prod"),
+    || (target === "staging" ? ".env.staging.local" : ".env.convex-cloud-prod-2"),
 );
 if (!existsSync(envFile)) {
   console.error(`[convex-deploy] missing environment file: ${envFile}`);
