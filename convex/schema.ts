@@ -607,4 +607,15 @@ export default defineSchema({
     windowStartMs: v.number(),
     updatedAtMs: v.number(),
   }).index("by_key", ["key"]),
+
+  /**
+   * Bookkeeping that lets an alert cron exit on one indexed read instead of walking
+   * every device. Derived state only: deleting a row costs a rebuild, never a reminder.
+   */
+  alertSweepState: defineTable({
+    key: v.string(),
+    valueString: nullableString,
+    valueNumber: nullableNumber,
+    updatedAtMs: v.number(),
+  }).index("by_key", ["key"]),
 });
