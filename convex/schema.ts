@@ -486,6 +486,8 @@ export default defineSchema({
     /** Official Forex Factory event page. Only linked for current releases. */
     detailUrl: nullableString,
     ingestedAtMs: v.number(),
+    /** The scheduledAtMs the subscriber walk already ran for, so it runs once per release. */
+    alertsQueuedForMs: nullableNumber,
   })
     .index("by_external_id", ["externalId"])
     .index("by_scheduled", ["scheduledAtMs"])
