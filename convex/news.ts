@@ -149,6 +149,9 @@ export const getIngestState = query({
       lastNewsCount: row?.lastNewsCount ?? null,
       hasError: Boolean(row?.lastError),
       updatedAtMs: row?.updatedAtMs ?? null,
+      // Public so the digest short-circuit can be checked without a dashboard login.
+      changedFeedPasses: row?.changedFeedPasses ?? 0,
+      unchangedFeedPasses: row?.unchangedFeedPasses ?? 0,
     };
   },
 });

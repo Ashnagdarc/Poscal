@@ -2,7 +2,7 @@
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { internal } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
@@ -148,5 +148,21 @@ describe("economic calendar ingest load shedding", () => {
       skipped: false,
     });
     expect(await readEvents(t)).toHaveLength(1);
+  });
+
+  it("counts changed and unchanged feed passes on the public ingest state", async () => {
+    const t = convexTest(schema, modules);
+
+    const before = await t.query(api.news.getIngestState, {});
+    expect(before).toMatchObject({ changedFeedPasses: 0, unchangedFeedPasses: 0 });
+
+    await t.action(internal.newsIngest.runIngest, { force: true });
+    stubFeed([release()]);
+    await t.action(internal.newsIngest.runIngest, { force: true });
+
+    expect(await t.query(api.news.getIngestState, {})).toMatchObject({
+      changedFeedPasses: 1,
+      unchangedFeedPasses: 1,
+    });
   });
 });
