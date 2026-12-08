@@ -100,8 +100,6 @@ export const runIngest = internalAction({
     lastIngestAtMs?: number | null;
     eventCount?: number;
     insertedCount?: number;
-    highImpactCount?: number;
-    alertsQueued?: number;
   }> => {
     const ingestToken = crypto.randomUUID();
     const claim = await ctx.runMutation(internal.news.claimIngest, {
@@ -163,20 +161,9 @@ export const runIngest = internalAction({
         events: deduped,
       });
 
-      // Schedule from stored high-impact rows (insert or patch). Tag dedupe keeps repeats safe.
-      const upcomingHighImpact = await ctx.runQuery(internal.news.listUpcomingHighImpactForAlerts, {
-        nowMs: Date.now(),
-      });
-
-      let alertsQueued = 0;
-      if (upcomingHighImpact.length > 0) {
-        const queued = await ctx.runMutation(internal.news.queueHighImpactAlerts, {
-          events: upcomingHighImpact,
-        });
-        // The mutation pages through subscribers and schedules the rest itself.
-        alertsQueued = queued.queued;
-      }
-
+      // Subscriber walks belong to the once-a-minute calendar tick, not here: an
+      // ingest that walked every device for every release in the feed week was the
+      // dominant database I/O cost on the free plan.
       await ctx.runMutation(internal.news.finishIngest, {
         token: ingestToken,
         lastIngestAtMs: Date.now(),
@@ -189,8 +176,6 @@ export const runIngest = internalAction({
         skipped: false,
         eventCount: deduped.length,
         insertedCount: upserted.insertedCount,
-        highImpactCount: upcomingHighImpact.length,
-        alertsQueued,
       };
     } catch (error) {
       const message = error instanceof Error ? error.message : "Unknown ingest error";

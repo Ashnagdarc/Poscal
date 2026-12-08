@@ -21,6 +21,15 @@ crons.interval(
   { force: true },
 );
 
+// A release is walked once, inside its 15-minute lead window. A minute tick keeps
+// that lead accurate without re-reading every device for every release in the week.
+crons.interval(
+  "economic calendar release alerts",
+  { minutes: 1 },
+  internal.news.enqueueDueCalendarAlerts,
+  {},
+);
+
 // Session opens are on the UTC hour; a 1-minute tick keeps the 5-minute grace window.
 crons.interval(
   "trading session open alerts",

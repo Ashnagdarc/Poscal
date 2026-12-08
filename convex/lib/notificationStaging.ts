@@ -5,19 +5,17 @@ export const CALENDAR_ALERT_LEAD_MS = 15 * 60 * 1000;
 export const CALENDAR_ALERT_GRACE_MS = 30 * 60 * 1000;
 
 /**
- * How far ahead ingest may schedule calendar pushes.
- * The free FF feed is this-week only; planCalendarAlert still sets scheduledForMs.
- */
-export const CALENDAR_ALERT_HORIZON_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * One worker pass. A full pass schedules another so the rest still go out.
- * Kept small so a backlog cannot occupy the only Convex worker ahead of login.
+ * One delivery pass. A full pass schedules another so the rest still go out.
+ * Bounds how many sends one worker tick claims ahead of interactive traffic.
  */
 export const NOTIFICATION_BATCH_LIMIT = 20;
 
-/** Device rows written per enqueue transaction. The next page continues the rest. */
-export const SUBSCRIBER_ALERT_PAGE_SIZE = 8;
+/**
+ * Device rows written per enqueue transaction. The next page continues the rest.
+ * Sized to keep one transaction's sequential reads well inside Convex's
+ * 1-second user-code budget per mutation.
+ */
+export const SUBSCRIBER_ALERT_PAGE_SIZE = 40;
 
 /** Gap between subscriber pages so interactive queries can run. */
 export const NOTIFICATION_PAGE_DELAY_MS = 5_000;
@@ -100,4 +98,22 @@ export function planCalendarAlert(eventScheduledAtMs: number, now: number): Cale
   }
 
   return { action: "send", scheduledForMs: sendAt };
+}
+
+/**
+ * Each release earns one subscriber walk per scheduled time, and only once it is
+ * close enough to matter. Walking the whole week on every ingest re-read every
+ * device for every release, which is what exhausted the plan's database I/O.
+ * A feed correction to `scheduledAtMs` mismatches the claim and earns a new walk.
+ */
+export function shouldAlertRelease(
+  scheduledAtMs: number,
+  alertsQueuedForMs: number | null | undefined,
+  now: number,
+): boolean {
+  if (alertsQueuedForMs === scheduledAtMs) return false;
+  return (
+    scheduledAtMs >= now - CALENDAR_ALERT_GRACE_MS
+    && scheduledAtMs <= now + CALENDAR_ALERT_LEAD_MS
+  );
 }

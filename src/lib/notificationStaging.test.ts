@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CALENDAR_ALERT_HORIZON_MS,
+  CALENDAR_ALERT_GRACE_MS,
   CALENDAR_ALERT_LEAD_MS,
   NOTIFICATION_BATCH_LIMIT,
   SUBSCRIBER_ALERT_PAGE_SIZE,
@@ -9,6 +9,7 @@ import {
   isDuePending,
   planCalendarAlert,
   selectClaimBatch,
+  shouldAlertRelease,
   shouldDrainAnotherBatch,
   type QueueCandidate,
 } from "../../convex/lib/notificationStaging";
@@ -134,12 +135,20 @@ describe("notification delivery", () => {
     expect(SUBSCRIBER_ALERT_PAGE_SIZE).toBeLessThanOrEqual(40);
   });
 
-  it("still schedules alerts for high-impact events later in the week", () => {
+  it("walks subscribers only inside the alert window, not for releases days away", () => {
     const inThreeDays = now + 3 * 24 * 60 * 60 * 1000;
-    expect(inThreeDays).toBeLessThan(now + CALENDAR_ALERT_HORIZON_MS);
-    expect(planCalendarAlert(inThreeDays, now)).toEqual({
-      action: "send",
-      scheduledForMs: inThreeDays - CALENDAR_ALERT_LEAD_MS,
-    });
+    expect(shouldAlertRelease(inThreeDays, null, now)).toBe(false);
+    // Still alertable once it enters the 15-minute lead, and until the grace ends.
+    expect(shouldAlertRelease(now + CALENDAR_ALERT_LEAD_MS, null, now)).toBe(true);
+    expect(shouldAlertRelease(now + CALENDAR_ALERT_LEAD_MS + 1, null, now)).toBe(false);
+    expect(shouldAlertRelease(now - CALENDAR_ALERT_GRACE_MS, null, now)).toBe(true);
+    expect(shouldAlertRelease(now - CALENDAR_ALERT_GRACE_MS - 1, null, now)).toBe(false);
+  });
+
+  it("walks a release once and again only if the feed corrects its time", () => {
+    const eventAt = now + 10 * 60 * 1000;
+    expect(shouldAlertRelease(eventAt, null, now)).toBe(true);
+    expect(shouldAlertRelease(eventAt, eventAt, now)).toBe(false);
+    expect(shouldAlertRelease(eventAt, eventAt - 60 * 60 * 1000, now)).toBe(true);
   });
 });

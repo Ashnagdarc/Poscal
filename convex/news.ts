@@ -2,14 +2,16 @@ import { getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { action, internalMutation, internalQuery, mutation, query } from "./_generated/server";
 import { requireVerifiedAuthUserId } from "./lib/auth";
 import { economicEventWrite } from "./lib/economicEventMerge";
 import {
   CALENDAR_ALERT_GRACE_MS,
-  CALENDAR_ALERT_HORIZON_MS,
+  CALENDAR_ALERT_LEAD_MS,
   NOTIFICATION_PAGE_DELAY_MS,
   planCalendarAlert,
+  shouldAlertRelease,
   SUBSCRIBER_ALERT_PAGE_SIZE,
 } from "./lib/notificationStaging";
 import { findOwnedOrOrphanProfile } from "./lib/profileOwnership";
@@ -204,6 +206,28 @@ export const setNewsAlertsEnabled = mutation({
   },
 });
 
+/**
+ * Feed columns a re-ingest can change. An identical row is left alone: the free
+ * plan bills every rewrite, and the week feed repeats most rows on each fetch.
+ */
+const FEEDED_FIELDS = [
+  "country",
+  "event",
+  "impact",
+  "scheduledAtMs",
+  "actual",
+  "estimate",
+  "previous",
+  "unit",
+  "detailUrl",
+] as const;
+
+const feedValuesUnchanged = (
+  existing: Doc<"economicEvents">,
+  payload: Record<(typeof FEEDED_FIELDS)[number], unknown>,
+): boolean =>
+  FEEDED_FIELDS.every((field) => (existing[field] ?? null) === payload[field]);
+
 export const upsertEventsBatch = internalMutation({
   args: {
     events: v.array(
@@ -255,6 +279,9 @@ export const upsertEventsBatch = internalMutation({
         case "patch": {
           if (!existing) {
             throw new Error("Expected stored economic event");
+          }
+          if (feedValuesUnchanged(existing, payload)) {
+            break;
           }
           await ctx.db.patch(existing._id, payload);
           break;
@@ -545,26 +572,28 @@ export const markIngestState = internalMutation({
 });
 
 /**
- * Load high-impact events that should still get a 15-minute (or immediate) alert.
- * Used after every ingest so patched weekly rows keep scheduling — not only first inserts.
+ * High-impact releases that need a subscriber walk right now: inside the alert
+ * window and not already walked for their current time. The narrow index range is
+ * the whole point — walking every release in the feed week re-read every device
+ * once per release per ingest.
  */
-export const listUpcomingHighImpactForAlerts = internalQuery({
+export const listDueCalendarAlerts = internalQuery({
   args: {
     nowMs: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const now = args.nowMs ?? Date.now();
     const fromMs = now - CALENDAR_ALERT_GRACE_MS;
-    const toMs = now + CALENDAR_ALERT_HORIZON_MS;
+    const toMs = now + CALENDAR_ALERT_LEAD_MS;
     const rows = await ctx.db
       .query("economicEvents")
       .withIndex("by_impact_scheduled", (q) =>
         q.eq("impact", "high").gte("scheduledAtMs", fromMs).lte("scheduledAtMs", toMs),
       )
-      .take(EVENT_LIST_CAP);
+      .collect();
 
     return rows
-      .filter((row) => planCalendarAlert(row.scheduledAtMs, now).action === "send")
+      .filter((row) => shouldAlertRelease(row.scheduledAtMs, row.alertsQueuedForMs, now))
       .map((row) => ({
         id: row._id,
         event: row.event,
@@ -574,46 +603,51 @@ export const listUpcomingHighImpactForAlerts = internalQuery({
   },
 });
 
-export const queueHighImpactAlerts = internalMutation({
+/**
+ * Cron entry point, once a minute. Claims each due release before scheduling its
+ * walk so a slow chain cannot be started twice and duplicate every push.
+ */
+export const enqueueDueCalendarAlerts = internalMutation({
   args: {
-    events: v.array(
-      v.object({
-        id: v.string(),
-        event: v.string(),
-        country: v.string(),
-        scheduledAtMs: v.number(),
-      }),
-    ),
-    eventIndex: v.optional(v.number()),
-    cursor: v.optional(v.union(v.string(), v.null())),
+    nowMs: v.optional(v.number()),
   },
-  handler: async (ctx, args): Promise<{ queued: number; recipients: number; scheduledFollowUp: boolean }> => {
-    const now = Date.now();
-    const eventIndex = args.eventIndex ?? 0;
-    const item = args.events[eventIndex];
-    if (!item) {
-      return { queued: 0, recipients: 0, scheduledFollowUp: false };
+  handler: async (ctx, args): Promise<{ scheduled: number }> => {
+    const now = args.nowMs ?? Date.now();
+    const due = await ctx.runQuery(internal.news.listDueCalendarAlerts, { nowMs: now });
+
+    for (const item of due) {
+      await ctx.db.patch(item.id as Id<"economicEvents">, {
+        alertsQueuedForMs: item.scheduledAtMs,
+      });
+      await ctx.scheduler.runAfter(0, internal.news.queueHighImpactAlerts, {
+        event: item,
+        cursor: null,
+        nowMs: now,
+      });
     }
 
+    return { scheduled: due.length };
+  },
+});
+
+export const queueHighImpactAlerts = internalMutation({
+  args: {
+    event: v.object({
+      id: v.string(),
+      event: v.string(),
+      country: v.string(),
+      scheduledAtMs: v.number(),
+    }),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    nowMs: v.optional(v.number()),
+  },
+  handler: async (ctx, args): Promise<{ queued: number; recipients: number; scheduledFollowUp: boolean }> => {
+    const now = args.nowMs ?? Date.now();
+    const item = args.event;
+
     const plan = planCalendarAlert(item.scheduledAtMs, now);
-    switch (plan.action) {
-      case "skip": {
-        const hasAnotherEvent = eventIndex + 1 < args.events.length;
-        if (hasAnotherEvent) {
-          await ctx.scheduler.runAfter(NOTIFICATION_PAGE_DELAY_MS, internal.news.queueHighImpactAlerts, {
-            events: args.events,
-            eventIndex: eventIndex + 1,
-            cursor: null,
-          });
-        }
-        return { queued: 0, recipients: 0, scheduledFollowUp: hasAnotherEvent };
-      }
-      case "send":
-        break;
-      default: {
-        const _exhaustive: never = plan;
-        throw new Error(`Unhandled calendar alert plan: ${JSON.stringify(_exhaustive)}`);
-      }
+    if (plan.action === "skip") {
+      return { queued: 0, recipients: 0, scheduledFollowUp: false };
     }
 
     const page = await ctx.db
@@ -639,7 +673,8 @@ export const queueHighImpactAlerts = internalMutation({
 
       if (profile?.newsAlertsEnabled === false) continue;
 
-      const pushTag = `calendar-${item.id}-${sub._id}`;
+      // The release time is part of the tag so a corrected schedule can alert again.
+      const pushTag = `calendar-${item.id}-${item.scheduledAtMs}-${sub._id}`;
       const existingPush = await ctx.db
         .query("notificationQueue")
         .withIndex("by_tag", (q) => q.eq("tag", pushTag))
@@ -676,23 +711,14 @@ export const queueHighImpactAlerts = internalMutation({
 
     if (!page.isDone) {
       await ctx.scheduler.runAfter(NOTIFICATION_PAGE_DELAY_MS, internal.news.queueHighImpactAlerts, {
-        events: args.events,
-        eventIndex,
+        event: item,
         cursor: page.continueCursor,
+        nowMs: now,
       });
       return { queued, recipients, scheduledFollowUp: true };
     }
 
-    const hasAnotherEvent = eventIndex + 1 < args.events.length;
-    if (hasAnotherEvent) {
-      await ctx.scheduler.runAfter(NOTIFICATION_PAGE_DELAY_MS, internal.news.queueHighImpactAlerts, {
-        events: args.events,
-        eventIndex: eventIndex + 1,
-        cursor: null,
-      });
-    }
-
-    return { queued, recipients, scheduledFollowUp: hasAnotherEvent };
+    return { queued, recipients, scheduledFollowUp: false };
   },
 });
 
@@ -708,8 +734,6 @@ export const refreshCalendar = action({
     lastIngestAtMs?: number | null;
     eventCount?: number;
     insertedCount?: number;
-    highImpactCount?: number;
-    alertsQueued?: number;
   }> => {
     const userId = await getAuthUserId(ctx);
     if (!userId) throw new Error("Not authenticated");
