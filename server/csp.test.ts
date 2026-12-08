@@ -70,7 +70,14 @@ describe("production CSP", () => {
     expect(connect).toContain("https://tangible-cricket-414.eu-west-1.convex.cloud");
     expect(connect).toContain("wss://tangible-cricket-414.eu-west-1.convex.cloud");
     expect(connect).toContain("https://tangible-cricket-414.eu-west-1.convex.site");
-    expect(directive(csp, "img-src")).toContain("https://convex.poscalfx.com");
+    expect(directive(csp, "img-src")).toContain(
+      "https://tangible-cricket-414.eu-west-1.convex.cloud",
+    );
+  });
+
+  it("never loads from the frozen self-hosted backend", () => {
+    expect(csp).not.toContain("convex.poscalfx.com");
+    expect(csp).not.toContain("convex-http.poscalfx.com");
   });
 
   it("never widens framing or script execution to wildcards", () => {
