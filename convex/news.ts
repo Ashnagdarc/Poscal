@@ -492,6 +492,8 @@ export const claimIngest = internalMutation({
       acquired: true as const,
       reason: null,
       lastIngestAtMs: existing?.lastIngestAtMs ?? null,
+      lastNewsCount: existing?.lastNewsCount ?? null,
+      lastFeedDigest: existing?.lastFeedDigest ?? null,
     };
   },
 });
@@ -502,6 +504,9 @@ export const finishIngest = internalMutation({
     lastIngestAtMs: nullableNumberArg,
     lastNewsCount: nullableNumberArg,
     lastError: nullableStringArg,
+    lastFeedDigest: nullableStringArg,
+    /** Absent on a failed pass: only a completed feed read is counted or banked. */
+    feedChanged: v.optional(v.boolean()),
   },
   handler: async (ctx, args) => {
     const existing = await ctx.db
@@ -525,6 +530,15 @@ export const finishIngest = internalMutation({
       ...(args.lastIngestAtMs !== undefined ? { lastIngestAtMs: args.lastIngestAtMs } : {}),
       ...(args.lastNewsCount !== undefined ? { lastNewsCount: args.lastNewsCount } : {}),
       ...(args.lastError !== undefined ? { lastError: args.lastError } : {}),
+      ...(args.lastFeedDigest !== undefined ? { lastFeedDigest: args.lastFeedDigest } : {}),
+      ...(args.feedChanged === undefined
+        ? {}
+        : {
+            changedFeedPasses:
+              (existing.changedFeedPasses ?? 0) + (args.feedChanged ? 1 : 0),
+            unchangedFeedPasses:
+              (existing.unchangedFeedPasses ?? 0) + (args.feedChanged ? 0 : 1),
+          }),
       ingestLeaseUntilMs: null,
       ingestLeaseToken: null,
       updatedAtMs: now,
@@ -722,7 +736,7 @@ export const queueHighImpactAlerts = internalMutation({
   },
 });
 
-/** Signed-in calendar visits pull the free Forex Factory feed. The ingest gate still collapses bursts. */
+/** A signed-in calendar visit may pull the feed; the gate keeps that at the cron cadence. */
 export const refreshCalendar = action({
   args: {
     force: v.optional(v.boolean()),

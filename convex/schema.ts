@@ -500,6 +500,11 @@ export default defineSchema({
     lastError: nullableString,
     ingestLeaseUntilMs: v.optional(v.union(v.number(), v.null())),
     ingestLeaseToken: v.optional(v.union(v.string(), v.null())),
+    // Banked only by a pass that wrote the feed, so a failed pass cannot store a
+    // digest that hides the gap it left.
+    lastFeedDigest: v.optional(v.union(v.string(), v.null())),
+    changedFeedPasses: v.optional(v.number()),
+    unchangedFeedPasses: v.optional(v.number()),
     updatedAtMs: v.number(),
   }).index("by_key", ["key"]),
 

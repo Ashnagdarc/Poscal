@@ -1,5 +1,7 @@
 "use node";
 
+import { createHash } from "node:crypto";
+
 import { v } from "convex/values";
 
 import { internal } from "./_generated/api";
@@ -11,7 +13,7 @@ import {
   parseFfDetailLinks,
 } from "./lib/ffCalendarFeed";
 
-const MIN_INTERVAL_MS = 2 * 60 * 1000; // collapse bursts; the calendar still pulls on its own
+const MIN_INTERVAL_MS = 10 * 60 * 1000; // the cron owns the schedule; a visit cannot outrun it
 const INGEST_LEASE_MS = 2 * 60 * 1000;
 // Fair Economy only publishes this week. lastweek/nextweek return 404.
 // Each run upserts by externalId, so earlier weeks already stored are kept.
@@ -60,7 +62,7 @@ const hashExternalId = (country: string, event: string, date: string) => {
   return `ff-${Math.abs(hash)}`;
 };
 
-async function fetchFeed(url: string): Promise<FfEconomicEvent[]> {
+async function fetchFeedText(url: string): Promise<string> {
   const response = await fetch(url, {
     headers: {
       accept: "application/json",
@@ -70,11 +72,15 @@ async function fetchFeed(url: string): Promise<FfEconomicEvent[]> {
   if (!response.ok) {
     throw new Error(`Calendar feed HTTP ${response.status}`);
   }
-  const json = (await response.json()) as unknown;
-  return Array.isArray(json) ? (json as FfEconomicEvent[]) : [];
+  return await response.text();
 }
 
-async function fetchDetailLinks() {
+const parseFeed = (raw: string): FfEconomicEvent[] => {
+  const json = JSON.parse(raw) as unknown;
+  return Array.isArray(json) ? (json as FfEconomicEvent[]) : [];
+};
+
+async function fetchDetailText(): Promise<string> {
   const response = await fetch(DETAIL_FEED, {
     headers: {
       accept: "application/xml,text/xml",
@@ -85,9 +91,11 @@ async function fetchDetailLinks() {
     throw new Error(`Calendar detail feed HTTP ${response.status}`);
   }
   const bytes = await response.arrayBuffer();
-  const xml = new TextDecoder("windows-1252").decode(bytes);
-  return indexFfDetailLinks(parseFfDetailLinks(xml));
+  return new TextDecoder("windows-1252").decode(bytes);
 }
+
+const digestFeed = (feedText: string, detailText: string | null) =>
+  createHash("sha256").update(`${feedText}\n${detailText ?? ""}`).digest("hex");
 
 export const runIngest = internalAction({
   args: {
@@ -100,6 +108,8 @@ export const runIngest = internalAction({
     lastIngestAtMs?: number | null;
     eventCount?: number;
     insertedCount?: number;
+    /** True when both feed bodies matched the last pass that wrote them. */
+    unchanged?: boolean;
   }> => {
     const ingestToken = crypto.randomUUID();
     const claim = await ctx.runMutation(internal.news.claimIngest, {
@@ -121,11 +131,38 @@ export const runIngest = internalAction({
     try {
       await ctx.runMutation(internal.news.syncFxFromPriceSnapshots, {});
 
-      const [feeds, detailLinks] = await Promise.all([
-        Promise.all(FEEDS.map((url) => fetchFeed(url))),
-        fetchDetailLinks().catch(() => new Map<string, string>()),
+      const [feedTexts, detailText] = await Promise.all([
+        Promise.all(FEEDS.map((url) => fetchFeedText(url))),
+        fetchDetailText().catch(() => null),
       ]);
-      const feed = feeds.flat();
+      const feedText = feedTexts.join("\n");
+
+      // The week feed only moves when a print lands or a forecast is revised. Once
+      // both bodies match the last pass that wrote them there is nothing to compare
+      // the stored rows against, and those per-event lookups are the whole cost of a
+      // pass. A missing detail body refuses the short-circuit rather than banking
+      // links that were never read.
+      const digest = digestFeed(feedText, detailText);
+      if (detailText !== null && claim.lastFeedDigest === digest) {
+        await ctx.runMutation(internal.news.finishIngest, {
+          token: ingestToken,
+          lastIngestAtMs: Date.now(),
+          lastError: null,
+          feedChanged: false,
+        });
+        return {
+          ok: true,
+          skipped: false,
+          unchanged: true,
+          eventCount: claim.lastNewsCount ?? 0,
+        };
+      }
+
+      const feed = parseFeed(feedText);
+      const detailLinks =
+        detailText === null
+          ? new Map<string, string>()
+          : indexFfDetailLinks(parseFfDetailLinks(detailText));
 
       const events = feed
         .filter((item) => item.title && item.date)
@@ -169,6 +206,8 @@ export const runIngest = internalAction({
         lastIngestAtMs: Date.now(),
         lastNewsCount: deduped.length,
         lastError: null,
+        lastFeedDigest: digest,
+        feedChanged: true,
       });
 
       return {
