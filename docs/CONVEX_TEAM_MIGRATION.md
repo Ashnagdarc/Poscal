@@ -144,6 +144,10 @@ A7. Copy the env vars the code reads with `scripts/poscal-convex-sync-env.mjs --
     EMAIL_FROM JWKS JWT_PRIVATE_KEY NEWS_INGEST_SECRET NOTIFICATION_WORKER_SECRET
     PAYMENT_SYNC_SECRET PAYSTACK_SECRET_KEY PRICE_INGEST_SECRET PRO_APP_ORIGIN PRO_PAYMENT_MODE
     REQUIRE_EMAIL_VERIFICATION SITE_URL VAPID_PRIVATE_KEY VAPID_PUBLIC_KEY VAPID_SUBJECT`.
+    That list is the 2026-12-07 snapshot, so it predates `PAYSTACK_SECRET_KEY_TEST` (the `sk_test_`
+    slot added with the admin live-approval gate). `PAYSTACK_SECRET_KEY` now means the `sk_live_`
+    slot only. The sync script copies whatever `convex env list --names-only` reports, so a new var
+    carries across without a code change — but it must exist on the source deployment first.
     Correction measured on 2026-12-08 (this step previously said the opposite): `SITE_URL` is
     `https://poscalfx.com`, the user-facing app origin, and must **not** be rewritten. The var that
     carries the old backend host is `CONVEX_SITE_URL`. `JWKS` (396 chars) and `JWT_PRIVATE_KEY`
