@@ -2,6 +2,7 @@ import { getEntitlementFlags } from "./lib/proAccess";
 import { getAuthSessionId, getAuthUserId } from "@convex-dev/auth/server";
 import { v } from "convex/values";
 
+import { isAvatarPreset } from "../shared/avatars";
 import { internal } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
 import { requireAuthUserId, requireVerifiedAuthUserId } from "./lib/auth";
@@ -32,6 +33,7 @@ export const viewer = query({
       email: user.email ?? null,
       fullName: user.fullName ?? user.name ?? profile?.fullName ?? null,
       avatarUrl: user.avatarUrl ?? user.image ?? profile?.avatarUrl ?? null,
+      avatarPreset: user.avatarPreset ?? null,
       emailVerified: user.emailVerificationTime !== undefined,
       role: profile?.role ?? user.role ?? "user",
       paymentStatus: pro.paid ? "paid" : "free",
@@ -69,6 +71,7 @@ export const viewerProfile = query({
         email: profile.email ?? user.email ?? null,
         full_name: profile.fullName ?? user.fullName ?? user.name ?? null,
         avatar_url: avatarUrl,
+        avatar_preset: user.avatarPreset ?? null,
         role: profile.role ?? user.role ?? "user",
         payment_status: pro.paid ? "paid" : "free",
         subscription_tier: pro.paid ? "pro" : "free",
@@ -89,6 +92,7 @@ export const viewerProfile = query({
       email: user.email ?? null,
       full_name: user.fullName ?? user.name ?? null,
       avatar_url: avatarUrl,
+      avatar_preset: user.avatarPreset ?? null,
       role: user.role ?? "user",
       payment_status: pro.paid ? "paid" : "free",
       subscription_tier: pro.paid ? "pro" : "free",
@@ -224,122 +228,59 @@ export const updateViewerProfile = mutation({
   },
 });
 
+export const AVATAR_UPLOAD_DISABLED =
+  "Profile photo uploads are disabled. Choose one of the Poscal avatars instead.";
+
+/** Kept so a stale cached bundle gets a clear message instead of a missing-function error. */
 export const generateUploadUrl = mutation({
   args: {},
-  handler: async (ctx) => {
-    const userId = await requireVerifiedAuthUserId(ctx);
-    // Mark pending avatar upload so saveAvatar only accepts this user's blob (AP-006 / MC-017).
-    const user = await ctx.db.get(userId);
-    if (user) {
-      await ctx.db.patch(userId, {
-        pendingAvatarUploadAtMs: Date.now(),
-      });
-    }
-    return await ctx.storage.generateUploadUrl();
+  handler: async () => {
+    throw new Error(AVATAR_UPLOAD_DISABLED);
   },
 });
 
+/** Kept for the same reason as generateUploadUrl. */
 export const saveAvatar = mutation({
   args: {
     storageId: v.id("_storage"),
   },
+  handler: async () => {
+    throw new Error(AVATAR_UPLOAD_DISABLED);
+  },
+});
+
+export const setAvatarPreset = mutation({
+  args: {
+    preset: v.union(v.number(), v.null()),
+  },
   handler: async (ctx, args) => {
     const userId = await requireVerifiedAuthUserId(ctx);
-
-    const user = await ctx.db.get(userId);
-    if (!user) {
-      throw new Error("User not found");
-    }
-
-    // Reject binding arbitrary storage ids unless a recent upload was initiated (AP-006).
-    const pendingAt = user.pendingAvatarUploadAtMs;
-    const now = Date.now();
-    if (
-      !pendingAt
-      || now - pendingAt > 15 * 60 * 1000
-    ) {
-      throw new Error("Upload session expired. Please choose the image again.");
-    }
-
-    // Already own this blob (re-save) is fine.
-    const alreadyOwned =
-      user.avatarStorageId === args.storageId
-      || Boolean(
-        (await ctx.db
-          .query("profiles")
-          .withIndex("by_external_user_id", (q) => q.eq("externalUserId", userId))
-          .first())?.avatarStorageId === args.storageId,
-      );
-
-    if (!alreadyOwned) {
-      // Ensure the blob exists and is not already another user's current avatar.
-      const avatarUrlProbe = await ctx.storage.getUrl(args.storageId);
-      if (!avatarUrlProbe) {
-        throw new Error("Failed to resolve uploaded avatar URL");
-      }
-    }
-
-    const avatarUrl = await ctx.storage.getUrl(args.storageId);
-    if (!avatarUrl) {
-      throw new Error("Failed to resolve uploaded avatar URL");
-    }
-
-    const previousStorageId = user.avatarStorageId;
-    if (previousStorageId && previousStorageId !== args.storageId) {
-      try {
-        await ctx.storage.delete(previousStorageId);
-      } catch {
-        // Ignore cleanup failures for missing/orphaned blobs.
-      }
+    if (args.preset !== null && !isAvatarPreset(args.preset)) {
+      throw new Error("Invalid avatar preset");
     }
 
     await ctx.db.patch(userId, {
-      avatarUrl,
-      image: avatarUrl,
-      avatarStorageId: args.storageId,
+      avatarPreset: args.preset ?? undefined,
+      avatarUrl: null,
+      image: null,
+      avatarStorageId: undefined,
       pendingAvatarUploadAtMs: null,
     });
 
-    let profile = await findOwnedOrOrphanProfile(ctx.db, userId, user.email);
-
+    // The picker owns the avatar once this runs, so a photo still held on the
+    // legacy profile row must stop winning over the preset on every surface.
+    const profile = await ctx.db
+      .query("profiles")
+      .withIndex("by_external_user_id", (q) => q.eq("externalUserId", userId))
+      .first();
     if (profile) {
-      const previousProfileStorageId = profile.avatarStorageId;
-      if (
-        previousProfileStorageId &&
-        previousProfileStorageId !== args.storageId &&
-        previousProfileStorageId !== previousStorageId
-      ) {
-        try {
-          await ctx.storage.delete(previousProfileStorageId);
-        } catch {
-          // Ignore cleanup failures.
-        }
-      }
-
       await ctx.db.patch(profile._id, {
-        externalUserId: userId,
-        avatarUrl,
-        avatarStorageId: args.storageId,
-        updatedAtMs: Date.now(),
-      });
-    } else if (user.email) {
-      await ctx.db.insert("profiles", {
-        externalUserId: userId,
-        email: user.email.trim().toLowerCase(),
-        fullName: user.fullName ?? user.name ?? null,
-        avatarUrl,
-        avatarStorageId: args.storageId,
-        role: user.role ?? "user",
-
-        createdAtMs: Date.now(),
+        avatarUrl: null,
         updatedAtMs: Date.now(),
       });
     }
 
-    return {
-      avatar_url: avatarUrl,
-      storage_id: args.storageId,
-    };
+    return { preset: args.preset };
   },
 });
 

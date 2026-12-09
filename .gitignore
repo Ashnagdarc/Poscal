@@ -84,3 +84,6 @@ docs/security-audit-*/
 docs/PRODUCT_AUDIT_*
 
 .env.selfhosted
+
+# Avatar generation scratch (source PNGs for public/avatars)
+vibe_images/

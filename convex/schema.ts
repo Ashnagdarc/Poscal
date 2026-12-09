@@ -85,6 +85,8 @@ export default defineSchema({
     image: nullableString,
     avatarUrl: nullableString,
     avatarStorageId: v.optional(v.id("_storage")),
+    /** Bundled preset avatar, 1-AVATAR_COUNT. Replaces uploaded profile photos. */
+    avatarPreset: v.optional(v.number()),
     /** Set when generateUploadUrl is called; consumed by saveAvatar (MC-017). */
     pendingAvatarUploadAtMs: nullableNumber,
     email: v.optional(v.string()),

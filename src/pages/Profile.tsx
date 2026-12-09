@@ -10,7 +10,6 @@ import {
   Download,
   Upload,
   Trash2,
-  Camera,
   Loader2,
   Pencil,
 } from "lucide-react";
@@ -35,7 +34,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CalendarDaysIcon } from "@/components/ui/calendar-days";
 import { ReceiptIcon } from "@/components/ui/receipt";
 import { UserAvatar } from "@/components/UserAvatar";
-import { uploadsApi, usersApi } from "@/lib/api";
+import { AvatarPicker } from "@/components/AvatarPicker";
+import { usersApi } from "@/lib/api";
 import { getConvexAuthTokenMirror } from "@/lib/authTokenStore";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +44,7 @@ interface Profile {
   email: string | null;
   full_name: string | null;
   avatar_url: string | null;
+  avatar_preset: number | null;
   created_at: string;
 }
 
@@ -64,8 +65,7 @@ const Profile = () => {
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const { subscriptionTier, expiresAt: proExpiry, isPaid } = useSubscription();
   const subscriptionExpiry = proExpiry?.toISOString() ?? null;
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const fetchProfile = useCallback(async () => {
@@ -80,6 +80,7 @@ const Profile = () => {
           email: data.email || null,
           full_name: data.full_name || null,
           avatar_url: data.avatar_url || null,
+          avatar_preset: data.avatar_preset ?? null,
           created_at: data.created_at || new Date().toISOString(),
         });
         setFullName(data.full_name || "");
@@ -252,49 +253,30 @@ const Profile = () => {
     }
   };
 
-  const handleAvatarClick = () => {
-    if (isUploadingAvatar) return;
-    fileInputRef.current?.click();
-  };
+  const handleAvatarSelect = async (preset: number | null) => {
+    if (!user || isSavingAvatar) return;
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file (PNG, JPG, etc.)");
-      return;
-    }
-
-    const maxSize = 2 * 1024 * 1024;
-    if (file.size > maxSize) {
-      const sizeMB = (file.size / 1024 / 1024).toFixed(2);
-      toast.error(
-        `Image is too large (${sizeMB}MB). Please choose an image under 2MB.`,
-      );
-      return;
-    }
-
-    setIsUploadingAvatar(true);
+    setIsSavingAvatar(true);
     try {
-      const resp = await uploadsApi.uploadAvatar(file);
+      await usersApi.setAvatarPreset(preset);
       setProfile((current) =>
-        current ? { ...current, avatar_url: resp.avatar_url } : current,
+        current
+          ? { ...current, avatar_preset: preset, avatar_url: null }
+          : current,
       );
-      toast.success("Avatar updated successfully!");
+      toast.success(
+        preset ? "Avatar updated!" : "Back to the auto-selected avatar.",
+      );
       await fetchProfile();
     } catch (error) {
-      logger.error("Avatar upload error:", error);
+      logger.error("Avatar preset error:", error);
       toast.error(
         error instanceof Error
           ? error.message
-          : "Failed to upload avatar. Please try again.",
+          : "Failed to update avatar. Please try again.",
       );
     } finally {
-      setIsUploadingAvatar(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      setIsSavingAvatar(false);
     }
   };
 
@@ -394,37 +376,27 @@ const Profile = () => {
           className="overflow-hidden rounded-[1.75rem] border border-border/60 bg-secondary/35"
         >
           <div className="px-5 pb-6 pt-7 text-center">
-            <div className="relative mx-auto w-fit">
-              <div className="rounded-full border border-brand/50 p-1.5">
-                {isUploadingAvatar ? (
-                  <div className="flex h-24 w-24 items-center justify-center rounded-full bg-secondary">
-                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                  </div>
-                ) : (
-                  <UserAvatar
-                    size="lg"
-                    name={profile?.full_name || user?.full_name}
-                    email={profile?.email || user?.email}
-                    src={profile?.avatar_url || user?.avatar_url}
-                    pro={isPaid}
-                  />
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={handleAvatarClick}
-                disabled={isUploadingAvatar}
-                className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full border-4 border-secondary bg-brand text-brand-foreground transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
-                aria-label="Upload profile photo"
-              >
-                <Camera className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarChange}
-                className="hidden"
+            <div className="mx-auto w-fit rounded-full border border-brand/50 p-1.5">
+              <UserAvatar
+                size="lg"
+                name={profile?.full_name || user?.full_name}
+                email={profile?.email || user?.email}
+                src={profile?.avatar_url || user?.avatar_url}
+                preset={profile?.avatar_preset ?? user?.avatar_preset}
+                userId={user?.id}
+                pro={isPaid}
+              />
+            </div>
+
+            <div className="mt-6 text-left">
+              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                {profile?.avatar_preset ?? user?.avatar_preset
+                  ? "Your avatar"
+                  : "Auto-selected avatar — pick one to keep it"}
+              </p>
+              <AvatarPicker
+                value={profile?.avatar_preset ?? user?.avatar_preset ?? null}
+                onSelect={handleAvatarSelect}
               />
             </div>
 

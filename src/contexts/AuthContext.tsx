@@ -59,6 +59,7 @@ export interface User {
   email: string;
   full_name: string | null;
   avatar_url: string | null;
+  avatar_preset?: number | null;
   email_verified: boolean;
   /** Same server-authoritative role as users.viewer (reactive Convex query). */
   role?: string | null;
@@ -95,6 +96,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
         email: viewer.email ?? "",
         full_name: viewer.fullName ?? null,
         avatar_url: viewer.avatarUrl ?? null,
+        avatar_preset: viewer.avatarPreset ?? null,
         email_verified: viewer.emailVerified,
         role: viewer.role ?? "user",
       }

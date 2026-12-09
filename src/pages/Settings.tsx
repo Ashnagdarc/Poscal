@@ -333,6 +333,8 @@ const Settings = () => {
                   name={user.full_name}
                   email={user.email}
                   src={user.avatar_url}
+                  preset={user.avatar_preset}
+                  userId={user.id}
                   pro={isPaid}
                   className="rounded-2xl"
                 />
