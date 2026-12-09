@@ -95,6 +95,57 @@ export function shortRelative(scheduledAtMs: number, nowMs: number): string {
   return delta >= 0 ? `In ${body}` : `${body} ago`;
 }
 
+/** The size of a gap with no direction baked in, so the caller can label it correctly. */
+export function relativeAmount(deltaMs: number): string {
+  const minutes = Math.round(Math.abs(deltaMs) / 60_000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    const remainder = minutes % 60;
+    return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}m`;
+  }
+  return `${Math.floor(hours / 24)}d`;
+}
+
+export function formatFigure(value: string | null, unit: string | null): string {
+  if (!value) return "—";
+  return unit ? `${value}${unit}` : value;
+}
+
+export type HeroHeadline = { value: string; label: string };
+
+/**
+ * One number carries the card: the wait while a release is pending, the print once
+ * it is out. `clock` is the local release time already formatted by the caller.
+ */
+export function heroHeadline(
+  event: { scheduledAtMs: number; actual: string | null },
+  nowMs: number,
+  clock: string,
+): HeroHeadline {
+  if (event.scheduledAtMs > nowMs) {
+    const amount = relativeAmount(event.scheduledAtMs - nowMs);
+    return amount === "now"
+      ? { value: "now", label: "printing" }
+      : { value: amount, label: `until ${clock}` };
+  }
+  if (!event.actual) return { value: "—", label: `no figure · ${clock}` };
+  return { value: event.actual, label: `printed ${clock}` };
+}
+
+/** The hero already shows the actual, so only the reference figures are left to say. */
+export function heroFigures(event: {
+  estimate: string | null;
+  previous: string | null;
+  unit: string | null;
+}): { label: string; value: string }[] {
+  return [
+    { label: "Forecast", value: formatFigure(event.estimate, event.unit) },
+    { label: "Previous", value: formatFigure(event.previous, event.unit) },
+  ].filter((figure) => figure.value !== "—");
+}
+
 export function parseCalendarNumber(raw: string | null): number | null {
   if (!raw) return null;
   const cleaned = raw.trim().replace(/,/g, "").replace(/%/g, "");

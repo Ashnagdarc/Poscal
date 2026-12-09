@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   dayKind,
   defaultCurrencyFilter,
+  formatFigure,
+  heroFigures,
+  heroHeadline,
   impactSummary,
   nextUpEvent,
   parseCalendarNumber,
+  relativeAmount,
   releaseVerdict,
   shortRelative,
   timeBlocks,
@@ -108,5 +112,67 @@ describe("calendar glance view", () => {
     expect(defaultCurrencyFilter(summary, "usd")).toBe("USD");
     expect(defaultCurrencyFilter(summary, "CHF")).toBeNull();
     expect(defaultCurrencyFilter(summary, null)).toBeNull();
+  });
+
+  it("attaches the feed unit only once to each figure", () => {
+    expect(formatFigure("3.65", "M")).toBe("3.65M");
+    expect(formatFigure("3.65", null)).toBe("3.65");
+    expect(formatFigure(null, "M")).toBe("—");
+  });
+});
+
+describe("calendar hero card", () => {
+  const now = Date.parse("2026-10-03T15:00:00");
+  const at = (minutes: number) => now + minutes * 60_000;
+
+  it("gives a bare duration so the card can name the direction itself", () => {
+    expect(relativeAmount(20_000)).toBe("now");
+    expect(relativeAmount(50 * 60_000)).toBe("50m");
+    expect(relativeAmount(-50 * 60_000)).toBe("50m");
+    expect(relativeAmount(90 * 60_000)).toBe("1h 30m");
+    expect(relativeAmount(26 * 60 * 60_000)).toBe("1d");
+  });
+
+  it("counts down to the clock before a print", () => {
+    expect(heroHeadline({ scheduledAtMs: at(50), actual: null }, now, "15:50")).toEqual({
+      value: "50m",
+      label: "until 15:50",
+    });
+  });
+
+  it("names a release that is on the minute as printing", () => {
+    expect(heroHeadline({ scheduledAtMs: at(0.4), actual: null }, now, "15:00")).toEqual({
+      value: "now",
+      label: "printing",
+    });
+  });
+
+  it("leads with the printed figure once it is out", () => {
+    expect(heroHeadline({ scheduledAtMs: at(-45), actual: "3.62M" }, now, "14:15")).toEqual({
+      value: "3.62M",
+      label: "printed 14:15",
+    });
+  });
+
+  it("admits a print never arrived instead of showing a dash as news", () => {
+    expect(heroHeadline({ scheduledAtMs: at(-45), actual: null }, now, "14:15")).toEqual({
+      value: "—",
+      label: "no figure · 14:15",
+    });
+  });
+
+  it("keeps only the reference figures the hero has not already shown", () => {
+    expect(heroFigures({ estimate: "3.65M", previous: "3.75M", unit: null })).toEqual([
+      { label: "Forecast", value: "3.65M" },
+      { label: "Previous", value: "3.75M" },
+    ]);
+    expect(heroFigures({ estimate: null, previous: "180K", unit: null })).toEqual([
+      { label: "Previous", value: "180K" },
+    ]);
+    expect(heroFigures({ estimate: "", previous: null, unit: null })).toEqual([]);
+    expect(heroFigures({ estimate: "3.65", previous: "3.75", unit: "M" })).toEqual([
+      { label: "Forecast", value: "3.65M" },
+      { label: "Previous", value: "3.75M" },
+    ]);
   });
 });
