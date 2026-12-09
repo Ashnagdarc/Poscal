@@ -59,22 +59,45 @@ export function isWorkerDeliverableChannel(channel?: NotificationChannel): boole
   return channel !== "in_app";
 }
 
-/** Due rows are claimed in time order. Future rows stay pending until their time. */
+/**
+ * Due rows are claimed in time order. Future rows stay pending until their time.
+ * Stuck sends belong to `selectStaleProcessing`, in its own transaction: reading both
+ * ranges here made the claim promise that nothing was queued while it worked, and the
+ * scan prefix could be spent entirely on inbox rows, claiming nothing at all.
+ */
 export function selectClaimBatch<T extends QueueCandidate>(input: {
   pending: T[];
-  processing: T[];
   now: number;
   limit: number;
-  staleAfterMs: number;
 }): { claim: T[] } {
   const due = input.pending
     .filter((row) => isWorkerDeliverableChannel(row.channel) && isDuePending(row, input.now))
     .sort(byCreatedAt);
-  const stale = input.processing
-    .filter((row) => isWorkerDeliverableChannel(row.channel) && isStaleProcessing(row, input.now, input.staleAfterMs))
-    .sort(byCreatedAt);
-  return { claim: [...due, ...stale].slice(0, Math.max(0, input.limit)) };
+  return { claim: due.slice(0, Math.max(0, input.limit)) };
 }
+
+/** Sends whose worker stopped before finishing, oldest first, capped by `limit`. */
+export function selectStaleProcessing<T extends QueueCandidate>(input: {
+  processing: T[];
+  now: number;
+  staleAfterMs: number;
+  limit: number;
+}): T[] {
+  return input.processing
+    .filter(
+      (row) =>
+        isWorkerDeliverableChannel(row.channel) &&
+        isStaleProcessing(row, input.now, input.staleAfterMs),
+    )
+    .sort(byCreatedAt)
+    .slice(0, Math.max(0, input.limit));
+}
+
+/**
+ * Rows read while looking for stuck sends. `processingStartedAtMs` is not indexed, so
+ * this bounds the read rather than the result; an in-flight batch never reaches it.
+ */
+export const STALE_RECLAIM_SCAN_LIMIT = 60;
 
 /** A full batch means more due work may still be waiting, so the worker should run again. */
 export function shouldDrainAnotherBatch(claimedCount: number, limit: number): boolean {
