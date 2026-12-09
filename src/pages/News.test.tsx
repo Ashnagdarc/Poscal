@@ -20,12 +20,17 @@ vi.mock("convex/react", async () => {
 });
 
 import News from "./News";
+import { CurrencyProvider } from "@/contexts/CurrencyContext";
 
 const MINUTE = 60_000;
 
 const open = async () => {
   await act(async () => {
-    render(<News />);
+    render(
+      <CurrencyProvider>
+        <News />
+      </CurrencyProvider>,
+    );
   });
 };
 
