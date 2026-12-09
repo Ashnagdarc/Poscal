@@ -62,6 +62,25 @@ workbox.routing.registerRoute(isSameOriginStatic, async ({ event, request }) => 
   }
 });
 
+// Preset avatars are kept out of the precache manifest (20 files, ~1 MB), so
+// cache the ones a visitor actually opens to keep the picker usable offline.
+workbox.routing.registerRoute(
+  ({ request, url }) =>
+    url.origin === self.location.origin
+    && url.pathname.startsWith('/avatars/')
+    && request.destination === 'image',
+  new workbox.strategies.StaleWhileRevalidate({
+    cacheName: 'poscal-avatars-v1',
+    plugins: [
+      new workbox.cacheableResponse.CacheableResponsePlugin({ statuses: [200] }),
+      new workbox.expiration.ExpirationPlugin({
+        maxEntries: 24,
+        maxAgeSeconds: 30 * 24 * 60 * 60,
+      }),
+    ],
+  }),
+);
+
 // Immutable hashed build assets: cache-first (no StaleWhileRevalidate noise).
 const ASSETS_CACHE = 'poscal-assets-v28';
 workbox.routing.registerRoute(
