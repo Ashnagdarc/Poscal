@@ -4,23 +4,27 @@ import { v } from "convex/values";
 import { action, internalAction } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { verifyTransactionMatch } from "../shared/proPolicy";
+import {
+  paystackKeyFor,
+  paymentEnvFromEnv,
+  renewalMode,
+  type PaymentMode,
+} from "./proPaymentEnv";
 import type { Doc } from "./_generated/dataModel";
+import type { ActionCtx } from "./_generated/server";
 const planValidator = v.union(v.literal("monthly"), v.literal("yearly"));
 
-function paymentMode(): "test" | "live" {
-  const mode = process.env.PRO_PAYMENT_MODE;
-  const key = process.env.PAYSTACK_SECRET_KEY ?? "";
-  if (mode !== "test" && mode !== "live")
-    throw new Error("Payment environment is unavailable");
-  const expectedPrefix = mode === "live" ? "sk_live_" : "sk_test_";
-  if (!key.startsWith(expectedPrefix))
-    throw new Error("Paystack key does not match the payment environment");
-  return mode;
-}
+type PaymentConfig = ReturnType<typeof paymentEnvFromEnv>;
 
-function secret() {
-  paymentMode();
-  return process.env.PAYSTACK_SECRET_KEY!;
+/**
+ * Both integrations stay configured so an order can always be verified on the key
+ * that took the money. PRO_PAYMENT_MODE is the ceiling and the admin approval row
+ * only decides which integration new checkout orders use.
+ */
+async function paymentConfig(ctx: ActionCtx): Promise<PaymentConfig> {
+  return paymentEnvFromEnv(
+    await ctx.runQuery(internal.proBilling.livePaymentsApproved, {}),
+  );
 }
 
 class ProviderError extends Error {
@@ -29,11 +33,16 @@ class ProviderError extends Error {
   }
 }
 
-async function paystack(path: string, body?: object) {
+async function paystack(
+  cfg: PaymentConfig,
+  mode: PaymentMode,
+  path: string,
+  body?: object,
+) {
   const response = await fetch(`https://api.paystack.co${path}`, {
     method: body ? "POST" : "GET",
     headers: {
-      authorization: `Bearer ${secret()}`,
+      authorization: `Bearer ${paystackKeyFor(cfg, mode)}`,
       "content-type": "application/json",
     },
     body: body ? JSON.stringify(body) : undefined,
@@ -62,7 +71,8 @@ export const startCheckout = action({
     const order = prepared.order;
     if (prepared.initialize) {
       try {
-        const data = await paystack("/transaction/initialize", {
+        const cfg = await paymentConfig(ctx);
+        const data = await paystack(cfg, order.mode, "/transaction/initialize", {
           email: order.email,
           amount: String(order.amount),
           currency: order.currency,
@@ -115,7 +125,7 @@ export const reconcileOrder = internalAction({
   args: { id: v.id("proOrders") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    const mode = paymentMode();
+    const cfg = await paymentConfig(ctx);
     if (!(await ctx.runMutation(internal.proBilling.claimVerification, args)))
       return null;
     const order: Doc<"proOrders"> | null = await ctx.runQuery(
@@ -123,20 +133,25 @@ export const reconcileOrder = internalAction({
       args,
     );
     if (!order) return null;
+    // The order keeps the integration that took the money, so an approval flip
+    // later cannot make us audit a live payment with the test key.
+    const mode: PaymentMode = order.mode;
     let transaction: unknown = null;
     let error: string | undefined;
     let financialReview: string | undefined;
     let financialChecked = false;
     try {
       const data = await paystack(
+        cfg,
+        mode,
         `/transaction/verify/${encodeURIComponent(order.reference)}`,
       );
       transaction = data;
       if (verifyTransactionMatch(data, order, mode)) {
         const id = encodeURIComponent(String(data.id));
         const [refunds, disputes] = await Promise.all([
-          paystack(`/refund?transaction=${id}&perPage=100`),
-          paystack(`/dispute?transaction=${id}&perPage=100`),
+          paystack(cfg, mode, `/refund?transaction=${id}&perPage=100`),
+          paystack(cfg, mode, `/dispute?transaction=${id}&perPage=100`),
         ]);
         if (
           !Array.isArray(refunds) ||
@@ -203,9 +218,14 @@ export const chargeAutoRenew = internalAction({
   args: { id: v.id("proAccounts") },
   returns: v.null(),
   handler: async (ctx, args): Promise<null> => {
-    // Validate environment/key pairing before claiming a renewal lease or
-    // creating an order. A configuration mismatch must never submit a debit.
-    paymentMode();
+    // Resolve the integration that holds the saved card before claiming a renewal
+    // lease or creating an order. A configuration mismatch must never submit a debit.
+    const cfg = await paymentConfig(ctx);
+    const current = await ctx.runQuery(
+      internal.proBilling.getAutoRenewAccount,
+      args,
+    );
+    if (!renewalMode(cfg, current?.paymentMode)) return null;
     if (!(await ctx.runMutation(internal.proBilling.claimAutoRenew, args)))
       return null;
 
@@ -242,20 +262,28 @@ export const chargeAutoRenew = internalAction({
       args,
     );
 
+    // Throws before the request if the key contradicts the order, so a
+    // misconfiguration is never mistaken for an ambiguous network timeout.
+    paystackKeyFor(cfg, order.mode);
     try {
-      const charged = await paystack("/transaction/charge_authorization", {
-        authorization_code: account.autoRenewAuthorizationCode,
-        email: account.autoRenewEmail,
-        amount: String(order.amount),
-        currency: order.currency,
-        reference: order.reference,
-        metadata: JSON.stringify({
-          orderId: order._id,
-          product: "poscal_pro",
-          policyVersion: 1,
-          source: "auto_renew",
-        }),
-      });
+      const charged = await paystack(
+        cfg,
+        order.mode,
+        "/transaction/charge_authorization",
+        {
+          authorization_code: account.autoRenewAuthorizationCode,
+          email: account.autoRenewEmail,
+          amount: String(order.amount),
+          currency: order.currency,
+          reference: order.reference,
+          metadata: JSON.stringify({
+            orderId: order._id,
+            product: "poscal_pro",
+            policyVersion: 1,
+            source: "auto_renew",
+          }),
+        },
+      );
 
       // The immediate charge response is never authoritative for entitlements.
       // Requery the transaction by our immutable reference before granting access.
@@ -308,9 +336,19 @@ export const receiveWebhook = internalAction({
   handler: async (ctx, args): Promise<boolean> => {
     if (args.raw.length > 200_000 || !/^[a-f0-9]{128}$/i.test(args.signature))
       return false;
-    const expected = createHmac("sha512", secret()).update(args.raw).digest();
-    if (!timingSafeEqual(expected, Buffer.from(args.signature, "hex")))
-      return false;
+    const cfg = await paymentConfig(ctx);
+    const provided = Buffer.from(args.signature, "hex");
+    // A refund or dispute can arrive from whichever integration took the money,
+    // regardless of which one new checkout orders currently use.
+    const authenticated = [cfg.liveKey, cfg.testKey]
+      .filter((key): key is string => !!key)
+      .some((key) =>
+        timingSafeEqual(
+          createHmac("sha512", key).update(args.raw).digest(),
+          provided,
+        ),
+      );
+    if (!authenticated) return false;
     let payload;
     try {
       payload = JSON.parse(
@@ -366,18 +404,21 @@ export const migrateLegacyBatch = action({
     const mode = process.env.PRO_PAYMENT_MODE;
     if (mode !== "live" && mode !== "test")
       throw new Error("Set the payment environment before migration");
+    const cfg = await paymentConfig(ctx);
     let archived = 0;
     const errors: string[] = [];
     for (const source of rows) {
       try {
         const transaction = await paystack(
+          cfg,
+          mode,
           `/transaction/verify/${encodeURIComponent(source.reference)}`,
         );
         if (transaction.status === "success") {
           const id = encodeURIComponent(String(transaction.id));
           const [refunds, disputes] = await Promise.all([
-            paystack(`/refund?transaction=${id}&perPage=100`),
-            paystack(`/dispute?transaction=${id}&perPage=100`),
+            paystack(cfg, mode, `/refund?transaction=${id}&perPage=100`),
+            paystack(cfg, mode, `/dispute?transaction=${id}&perPage=100`),
           ]);
           if (
             !Array.isArray(refunds) ||

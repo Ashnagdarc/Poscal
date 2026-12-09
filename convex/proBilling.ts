@@ -29,8 +29,15 @@ import {
   verifyTransactionMatch,
   type ProPlan,
 } from "../shared/proPolicy";
+import {
+  paymentEnvFromEnv,
+  paymentEnvStatus,
+  renewalMode,
+  type PaymentMode,
+} from "./proPaymentEnv";
 
 export const planValidator = v.union(v.literal("monthly"), v.literal("yearly"));
+export const PRO_LIVE_APPROVAL_KEY = "pro_payment_live_approved";
 const CLOSED = Number.MAX_SAFE_INTEGER;
 
 const clearAutoRenewPaymentMethod = () => ({
@@ -60,24 +67,41 @@ async function requireAdmin(ctx: QueryCtx) {
   return userId;
 }
 
-export function gatewayReady() {
-  const key = process.env.PAYSTACK_SECRET_KEY ?? "";
-  const mode = process.env.PRO_PAYMENT_MODE;
+/** PRO_APP_ORIGIN builds the gateway callback, so a malformed origin cannot serve checkout. */
+function appOriginConfigured(): boolean {
   const origin = process.env.PRO_APP_ORIGIN ?? "";
   try {
     if (new URL(origin).origin !== origin) return false;
   } catch {
     return false;
   }
-  const productionOrigin = [
-    "https://poscalfx.com",
-    "https://www.poscalfx.com",
-  ].includes(origin);
-  return (
-    (productionOrigin ? mode === "live" : mode === "test") &&
-    key.startsWith(mode === "live" ? "sk_live_" : "sk_test_") &&
-    /^https:\/\/[^/]+$/.test(origin)
-  );
+  return /^https:\/\/[^/]+$/.test(origin);
+}
+
+async function liveApprovalRow(ctx: QueryCtx | MutationCtx) {
+  const row = await ctx.db
+    .query("appSettings")
+    .withIndex("by_key", (q) => q.eq("key", PRO_LIVE_APPROVAL_KEY))
+    .unique();
+  return row?.valueBoolean === true;
+}
+
+/** The integration this deployment may charge today, without leaking key material. */
+export async function gatewayStatus(ctx: QueryCtx | MutationCtx) {
+  const status = paymentEnvStatus(paymentEnvFromEnv(await liveApprovalRow(ctx)));
+  const originConfigured = appOriginConfigured();
+  return {
+    ...status,
+    originConfigured,
+    ready: originConfigured && status.mode !== null,
+  };
+}
+
+async function checkoutMode(
+  ctx: QueryCtx | MutationCtx,
+): Promise<PaymentMode | null> {
+  const status = await gatewayStatus(ctx);
+  return status.ready ? status.mode : null;
 }
 
 async function accountFor(ctx: MutationCtx, userId: Id<"users">) {
@@ -168,7 +192,7 @@ export const publicConfiguration = query({
       .unique();
     return {
       beta: row?.valueBoolean !== true,
-      ready: gatewayReady(),
+      ready: (await checkoutMode(ctx)) !== null,
       ...PRICES,
     };
   },
@@ -282,7 +306,8 @@ export const prepareOrder = internalMutation({
     const access = await getProAccess(ctx, userId);
     if (!access.enabled)
       throw new Error("Beta is open. Payments are switched off.");
-    if (!gatewayReady()) throw new Error("Checkout is temporarily unavailable");
+    const mode = await checkoutMode(ctx);
+    if (!mode) throw new Error("Checkout is temporarily unavailable");
     const user = await ctx.db.get(userId);
     if (user?.accountDeletionRequestedAtMs) {
       throw new Error("Account deletion is in progress. Checkout is unavailable.");
@@ -315,7 +340,7 @@ export const prepareOrder = internalMutation({
       email: user.email,
       reference: "",
       plan: args.plan,
-      mode: process.env.PRO_PAYMENT_MODE as "test" | "live",
+      mode,
       amount: price.amount,
       baseAmount: price.baseAmount,
       currency: "NGN",
@@ -1181,6 +1206,12 @@ export const prepareAutoRenewOrder = internalMutation({
         return existing;
     }
 
+    const mode = renewalMode(
+      paymentEnvFromEnv(await liveApprovalRow(ctx)),
+      account.paymentMode,
+    );
+    if (!mode) throw new Error("Auto-renew integration is unavailable");
+
     const now = Date.now();
     const amount = account.autoRenewAmount;
     const id = await ctx.db.insert("proOrders", {
@@ -1188,7 +1219,7 @@ export const prepareAutoRenewOrder = internalMutation({
       email: account.autoRenewEmail,
       reference: "",
       plan: account.autoRenewPlan,
-      mode: process.env.PRO_PAYMENT_MODE as "test" | "live",
+      mode,
       amount,
       baseAmount: amount,
       currency: "NGN",
@@ -1262,7 +1293,7 @@ export const setEnabled = mutation({
     if (args.enabled) {
       if (!args.confirmLaunch)
         throw new Error("Confirm the end of beta and Free limits first");
-      if (!gatewayReady())
+      if (!(await gatewayStatus(ctx)).ready)
         throw new Error(
           "Configure and test the Paystack gateway before launch",
         );
@@ -1298,6 +1329,20 @@ export const adminOverview = query({
   returns: v.object({
     enabled: v.boolean(),
     ready: v.boolean(),
+    gateway: v.object({
+      mode: v.union(v.literal("test"), v.literal("live"), v.null()),
+      ceiling: v.string(),
+      liveApproved: v.boolean(),
+      liveKeyPresent: v.boolean(),
+      testKeyPresent: v.boolean(),
+      originConfigured: v.boolean(),
+      reason: v.union(
+        v.literal("ok"),
+        v.literal("ceiling"),
+        v.literal("key-missing"),
+        v.literal("key-mismatch"),
+      ),
+    }),
     legacyPresent: v.boolean(),
     orders: v.array(orderDoc),
     coupons: v.array(couponDoc),
@@ -1308,14 +1353,83 @@ export const adminOverview = query({
       .query("appSettings")
       .withIndex("by_key", (q) => q.eq("key", PRO_LOCK_KEY))
       .unique();
+    const gateway = await gatewayStatus(ctx);
     return {
       enabled: setting?.valueBoolean === true,
-      ready: gatewayReady(),
+      ready: gateway.ready,
+      gateway: {
+        mode: gateway.mode,
+        ceiling: gateway.ceiling,
+        liveApproved: gateway.liveApproved,
+        liveKeyPresent: gateway.liveKeyPresent,
+        testKeyPresent: gateway.testKeyPresent,
+        originConfigured: gateway.originConfigured,
+        reason: gateway.reason,
+      },
       legacyPresent: !!(await ctx.db.query("paymentRecords").take(1)).length,
       orders: await ctx.db.query("proOrders").order("desc").take(25),
       coupons: await ctx.db.query("proCoupons").order("desc").take(50),
     };
   },
+});
+
+async function setLiveApproval(
+  ctx: MutationCtx,
+  approved: boolean,
+  actor: Id<"users">,
+) {
+  const status = await gatewayStatus(ctx);
+  if (approved) {
+    if (!status.liveKeyPresent)
+      throw new Error("Add the live Paystack key before approving live charges");
+    if (status.ceiling !== "live")
+      throw new Error("Set PRO_PAYMENT_MODE to live before approving live charges");
+  }
+  const patch = {
+    valueBoolean: approved,
+    updatedAtMs: Date.now(),
+    updatedByUserId: actor,
+  };
+  const row = await ctx.db
+    .query("appSettings")
+    .withIndex("by_key", (q) => q.eq("key", PRO_LIVE_APPROVAL_KEY))
+    .unique();
+  if (row) await ctx.db.patch(row._id, patch);
+  else await ctx.db.insert("appSettings", { key: PRO_LIVE_APPROVAL_KEY, ...patch });
+  await ctx.db.insert("proBillingAudit", {
+    actor,
+    action: approved ? "payment_live_approved" : "payment_live_revoked",
+    detail: "New checkout orders only; existing mandates keep their own integration",
+    createdAtMs: Date.now(),
+  });
+}
+
+export const approveLivePayments = mutation({
+  args: { confirmLive: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const actor = await requireAdmin(ctx);
+    if (!args.confirmLive)
+      throw new Error("Confirm that Poscal will charge real cards");
+    await setLiveApproval(ctx, true, actor);
+    return null;
+  },
+});
+
+export const revokeLivePayments = mutation({
+  args: {},
+  returns: v.null(),
+  handler: async (ctx) => {
+    const actor = await requireAdmin(ctx);
+    await setLiveApproval(ctx, false, actor);
+    return null;
+  },
+});
+
+export const livePaymentsApproved = internalQuery({
+  args: {},
+  returns: v.boolean(),
+  handler: async (ctx) => liveApprovalRow(ctx),
 });
 
 export const orderHistory = query({

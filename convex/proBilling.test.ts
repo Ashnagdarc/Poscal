@@ -61,7 +61,8 @@ const verified = (order: {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_test_fixture");
+  vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_live_fixture");
+  vi.stubEnv("PAYSTACK_SECRET_KEY_TEST", "sk_test_fixture");
   vi.stubEnv("PRO_PAYMENT_MODE", "test");
   vi.stubEnv("PRO_APP_ORIGIN", "https://poscal-preview.vercel.app");
   vi.stubEnv("RESEND_API_KEY", "fixture");
@@ -589,9 +590,12 @@ describe("discounts, renewals and authentication", () => {
       true,
     );
   });
-  it("refuses test checkout on the production website", async () => {
+  it("refuses production checkout when the configured key cannot serve the active mode", async () => {
+    // Production defaults to the test integration; with no sk_test_ key configured,
+    // checkout fails closed rather than reaching for the live one.
     const { user } = await setup();
     vi.stubEnv("PRO_APP_ORIGIN", "https://poscalfx.com");
+    vi.stubEnv("PAYSTACK_SECRET_KEY_TEST", "");
     await expect(prepare(user)).rejects.toThrow("temporarily unavailable");
   });
   it("a client-supplied clock cannot revive an expired subscription", async () => {
@@ -1366,14 +1370,14 @@ describe("production billing hardening", () => {
     expect((await user.query(api.proBilling.entitlements, {}))!.beta).toBe(true);
   });
 
-  it("never submits an auto-renew debit when the Paystack key and payment mode disagree", async () => {
+  it("never submits an auto-renew debit when the live key slot holds another integration", async () => {
     const { t, userId } = await setup();
     const now = Date.now();
     const accountId = await t.run((ctx) =>
       ctx.db.insert("proAccounts", {
         userId,
         expiresAtMs: now + 86400_000,
-        paymentMode: "test",
+        paymentMode: "live",
         autoRenewEnabled: true,
         autoRenewPlan: "monthly",
         autoRenewAmount: PRICES.monthly,
@@ -1387,8 +1391,8 @@ describe("production billing hardening", () => {
     );
     const request = vi.fn();
     vi.stubGlobal("fetch", request);
-    vi.stubEnv("PRO_PAYMENT_MODE", "test");
-    vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_live_wrong_environment");
+    vi.stubEnv("PRO_PAYMENT_MODE", "live");
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_test_wrong_slot");
 
     await expect(
       t.action(internal.proPayments.chargeAutoRenew, { id: accountId }),
@@ -1483,5 +1487,242 @@ describe("resumable journal deletion", () => {
           .collect(),
       ),
     ).toHaveLength(0);
+  });
+});
+
+describe("live payment approval gate", () => {
+  const bothIntegrations = () => {
+    vi.stubEnv("PRO_PAYMENT_MODE", "live");
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "sk_live_env");
+    vi.stubEnv("PAYSTACK_SECRET_KEY_TEST", "sk_test_env");
+    vi.stubEnv("PRO_APP_ORIGIN", "https://poscalfx.com");
+  };
+
+  it("keeps production checkout on the test integration until an admin approves live", async () => {
+    const { user } = await setup();
+    bothIntegrations();
+    const config = await user.query(api.proBilling.publicConfiguration, {});
+    expect(config.ready).toBe(true);
+    const { order } = await prepare(user);
+    expect(order.mode).toBe("test");
+  });
+
+  it("refuses live approval without confirmation", async () => {
+    const { t, user, userId } = await setup();
+    bothIntegrations();
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await expect(
+      user.mutation(api.proBilling.approveLivePayments, { confirmLive: false }),
+    ).rejects.toThrow("Confirm");
+    expect(
+      await t.run((ctx) => ctx.db.query("appSettings").collect()),
+    ).not.toContainEqual(
+      expect.objectContaining({ key: "pro_payment_live_approved" }),
+    );
+  });
+
+  it("refuses a non-admin approval", async () => {
+    const { user } = await setup();
+    bothIntegrations();
+    await expect(
+      user.mutation(api.proBilling.approveLivePayments, { confirmLive: true }),
+    ).rejects.toThrow("Admin");
+  });
+
+  it("refuses approval while the live integration is not configured", async () => {
+    const { t, user, userId } = await setup();
+    bothIntegrations();
+    vi.stubEnv("PAYSTACK_SECRET_KEY", "");
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await expect(
+      user.mutation(api.proBilling.approveLivePayments, { confirmLive: true }),
+    ).rejects.toThrow("live Paystack key");
+  });
+
+  it("refuses approval while the deployment ceiling excludes live", async () => {
+    const { t, user, userId } = await setup();
+    bothIntegrations();
+    vi.stubEnv("PRO_PAYMENT_MODE", "test");
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await expect(
+      user.mutation(api.proBilling.approveLivePayments, { confirmLive: true }),
+    ).rejects.toThrow("PRO_PAYMENT_MODE");
+    expect(
+      await t.run((ctx) => ctx.db.query("appSettings").collect()),
+    ).not.toContainEqual(
+      expect.objectContaining({ key: "pro_payment_live_approved" }),
+    );
+  });
+
+  it("sends new orders to live and records the approval actor", async () => {
+    const { t, user, userId } = await setup();
+    bothIntegrations();
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await user.mutation(api.proBilling.approveLivePayments, {
+      confirmLive: true,
+    });
+    const { order } = await prepare(user);
+    expect(order.mode).toBe("live");
+    const audit = await t.run((ctx) =>
+      ctx.db.query("proBillingAudit").collect(),
+    );
+    expect(audit).toContainEqual(
+      expect.objectContaining({
+        action: "payment_live_approved",
+        actor: userId,
+      }),
+    );
+  });
+
+  it("returns new orders to the test integration after a revoke", async () => {
+    const { t, user, userId } = await setup();
+    bothIntegrations();
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await user.mutation(api.proBilling.approveLivePayments, {
+      confirmLive: true,
+    });
+    await user.mutation(api.proBilling.revokeLivePayments, {});
+    const second = await t.run((ctx) =>
+      ctx.db.insert("users", {
+        email: "later@example.com",
+        emailVerificationTime: Date.now(),
+      }),
+    );
+    const later = t.withIdentity({ subject: `${second}|session` });
+    const { order } = await later.mutation(internal.proBilling.prepareOrder, {
+      plan: "monthly",
+      reminders: false,
+      returnTo: "/journal",
+    });
+    expect(order.mode).toBe("test");
+  });
+
+  it("reports gateway state to admins without exposing key material", async () => {
+    const { t, user, userId } = await setup();
+    bothIntegrations();
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    const overview = await user.query(api.proBilling.adminOverview, {});
+    expect(overview.gateway).toMatchObject({
+      mode: "test",
+      ceiling: "live",
+      liveApproved: false,
+      liveKeyPresent: true,
+      testKeyPresent: true,
+    });
+    expect(JSON.stringify(overview)).not.toContain("sk_");
+  });
+
+  it("verifies an older order with the key of the integration that took the money", async () => {
+    const { t, user, userId } = await setup();
+    bothIntegrations();
+    const { order } = await prepare(user);
+    expect(order.mode).toBe("test");
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await user.mutation(api.proBilling.approveLivePayments, {
+      confirmLive: true,
+    });
+    const request = vi.fn(
+      async (url: string, _init?: { headers: Record<string, string> }) => ({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify(
+            url.includes("/refund") || url.includes("/dispute")
+              ? { status: true, data: [] }
+              : { status: true, data: { ...verified(order), domain: "test" } },
+          ),
+      }),
+    );
+    vi.stubGlobal("fetch", request);
+    await t.action(internal.proPayments.reconcileOrder, { id: order._id });
+    const sent = request.mock.calls[0]?.[1];
+    expect(sent?.headers.authorization).toBe("Bearer sk_test_env");
+    // The gateway domain is still compared against the order, so approving live
+    // afterwards cannot invalidate a payment already taken on test.
+    expect((await user.query(api.proBilling.entitlements, {}))!.paid).toBe(true);
+  });
+
+  it("accepts a webhook signature from either integration and no other", async () => {
+    const { t } = await setup();
+    bothIntegrations();
+    const raw = JSON.stringify({
+      event: "charge.success",
+      data: { reference: "poscal_ref", id: 9911 },
+    });
+    const sign = (key: string) =>
+      createHmac("sha512", key).update(raw).digest("hex");
+    expect(
+      await t.action(internal.proPayments.receiveWebhook, {
+        raw,
+        signature: sign("sk_test_env"),
+      }),
+    ).toBe(true);
+    expect(
+      await t.action(internal.proPayments.receiveWebhook, {
+        raw,
+        signature: sign("sk_live_env"),
+      }),
+    ).toBe(true);
+    expect(
+      await t.action(internal.proPayments.receiveWebhook, {
+        raw,
+        signature: sign("sk_live_someone_elses_key"),
+      }),
+    ).toBe(false);
+  });
+
+  const renewing = async (paymentMode: "test" | "live") => {
+    const { t, userId } = await setup();
+    const now = Date.now();
+    const id = await t.run((ctx) =>
+      ctx.db.insert("proAccounts", {
+        userId,
+        expiresAtMs: now + 86400_000,
+        paymentMode,
+        autoRenewEnabled: true,
+        autoRenewPlan: "monthly",
+        autoRenewAmount: PRICES.monthly,
+        autoRenewPolicyVersion: PRO_POLICY_VERSION,
+        autoRenewAuthorizationCode: "AUTH_fixture",
+        autoRenewEmail: "trader@example.com",
+        autoRenewSignature: "SIG_fixture",
+        autoRenewNextChargeAtMs: now - 1,
+        updatedAtMs: now,
+      }),
+    );
+    return { t, id };
+  };
+
+  it("renews a saved test card on the test integration even after live is approved", async () => {
+    bothIntegrations();
+    const { t, id } = await renewing("test");
+    const request = vi.fn(
+      async (_url: string, _init?: { headers: Record<string, string> }) => ({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ status: true, data: {} }),
+      }),
+    );
+    vi.stubGlobal("fetch", request);
+    await t.action(internal.proPayments.chargeAutoRenew, { id });
+    const order = (await t.run((ctx) =>
+      ctx.db.query("proOrders").collect(),
+    ))[0];
+    expect(order?.mode).toBe("test");
+    const sent = request.mock.calls[0]?.[1];
+    expect(sent?.headers.authorization).toBe("Bearer sk_test_env");
+  });
+
+  it("skips a live mandate while the ceiling only allows the test integration", async () => {
+    const { t, id } = await renewing("live");
+    const request = vi.fn();
+    vi.stubGlobal("fetch", request);
+    await t.action(internal.proPayments.chargeAutoRenew, { id });
+    expect(request).not.toHaveBeenCalled();
+    expect(
+      await t.run((ctx) => ctx.db.query("proOrders").collect()),
+    ).toHaveLength(0);
+    const account = await t.run((ctx) => ctx.db.get(id));
+    expect(account?.autoRenewLeaseUntilMs ?? 0).toBe(0);
   });
 });
