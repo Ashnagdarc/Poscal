@@ -11,15 +11,16 @@ import {
 } from "date-fns";
 import { ArrowUpRight, CalendarDays, ChevronLeft, ChevronRight, RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/PageHeader";
+import { CalendarHeroCard } from "@/components/calendar/CalendarHeroCard";
+import { toneDotClass } from "@/components/calendar/toneDot";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../convex/_generated/api";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import {
-  currencyLabel,
   dayKind,
   defaultCurrencyFilter,
-  formatZoneClock,
+  formatFigure,
   impactSummary,
   impactTone,
   isForexFactoryDetailUrl,
@@ -29,7 +30,6 @@ import {
   timeBlocks,
   toneLabel,
   visibleCurrencies,
-  type ImpactTone,
   type ReleaseBlock,
 } from "@/lib/calendarRelease";
 import { cn } from "@/lib/utils";
@@ -64,34 +64,6 @@ const loadedRangeFor = (selected: Date) => {
     fromMs: startOfDay(addDays(weekStart, -1)).getTime(),
     toMs: endOfDay(addDays(weekStart, 7)).getTime(),
   };
-};
-
-const formatValue = (value: string | null, unit: string | null) => {
-  if (!value) return "—";
-  return unit ? `${value}${unit}` : value;
-};
-
-const timerParts = (label: string) => {
-  if (label.startsWith("In ")) return { kicker: "In", value: label.slice(3) };
-  if (label.endsWith(" ago")) return { kicker: null, value: label };
-  return { kicker: null, value: label };
-};
-
-const dotClass = (tone: ImpactTone) => {
-  switch (tone) {
-    case "high":
-      return "bg-destructive";
-    case "medium":
-      return "bg-amber-500";
-    case "holiday":
-      return "bg-sky-500";
-    case "low":
-      return "bg-muted-foreground/50";
-    default: {
-      const exhaustive: never = tone;
-      return exhaustive;
-    }
-  }
 };
 
 /** Stays inside the entrance stagger without letting a long day crawl in. */
@@ -140,9 +112,9 @@ const ReleaseFigures = ({ event, className }: { event: CalendarEvent; className?
   }
 
   const figures = [
-    { label: "Actual", value: formatValue(event.actual, event.unit), primary: true },
-    { label: "Forecast", value: formatValue(event.estimate, event.unit), primary: false },
-    { label: "Previous", value: formatValue(event.previous, event.unit), primary: false },
+    { label: "Actual", value: formatFigure(event.actual, event.unit), primary: true },
+    { label: "Forecast", value: formatFigure(event.estimate, event.unit), primary: false },
+    { label: "Previous", value: formatFigure(event.previous, event.unit), primary: false },
   ] as const;
 
   return (
@@ -199,7 +171,7 @@ const ReleaseRow = ({
   const tone = impactTone(item.impact);
   const verdict = releaseVerdict(item.actual, item.estimate);
   const headline = released
-    ? formatValue(item.actual, item.unit)
+    ? formatFigure(item.actual, item.unit)
     : item.estimate
       ? `${item.estimate}${item.unit ?? ""}`
       : null;
@@ -216,7 +188,7 @@ const ReleaseRow = ({
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
             <span className="font-semibold text-foreground">{item.country}</span>
             <span
-              className={cn("h-1.5 w-1.5 rounded-full", dotClass(tone))}
+              className={cn("h-1.5 w-1.5 rounded-full", toneDotClass(tone))}
               aria-hidden
             />
             <span>{toneLabel(tone)}</span>
@@ -384,7 +356,6 @@ const News = () => {
   const releasedBlocks = timeBlocks(releasedAll.slice(0, releasedCount));
   const hiddenReleased = Math.max(releasedAll.length - releasedCount, 0);
 
-  const featuredTimer = featured ? timerParts(shortRelative(featured.scheduledAtMs, nowMs)) : null;
   const isLoading = events === undefined;
   const isToday = dayKind(selectedDay.getTime(), nowMs) === "today";
 
@@ -593,46 +564,7 @@ const News = () => {
         ) : (
           <div className="space-y-8">
             {featured ? (
-              <article className="rounded-3xl bg-secondary px-4 py-4 sm:px-5">
-                <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-brand">
-                  {featured.scheduledAtMs > nowMs ? "Up next" : "Last print"}
-                </p>
-                <div className="mt-2 flex items-end gap-3">
-                  <p className="font-display text-3xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
-                    {featuredTimer?.value}
-                  </p>
-                  {featuredTimer?.kicker ? (
-                    <p className="pb-1 text-[13px] font-medium text-muted-foreground">
-                      {featuredTimer.kicker.toLowerCase()}
-                    </p>
-                  ) : null}
-                </div>
-                <h2 className="mt-3 break-words font-display text-xl font-semibold leading-snug text-foreground">
-                  {featured.event}
-                </h2>
-                <p className="mt-1.5 text-sm text-muted-foreground">
-                  <span className="font-semibold text-foreground">{featured.country}</span>
-                  <span className="mx-1.5 text-border" aria-hidden>
-                    ·
-                  </span>
-                  {currencyLabel(featured.country)}
-                  <span className="mx-1.5 text-border" aria-hidden>
-                    ·
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span
-                      className={cn("h-1.5 w-1.5 rounded-full", dotClass(impactTone(featured.impact)))}
-                      aria-hidden
-                    />
-                    {toneLabel(impactTone(featured.impact))}
-                  </span>
-                </p>
-                <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">
-                  {format(featured.scheduledAtMs, "HH:mm")} local ·{" "}
-                  {formatZoneClock(featured.scheduledAtMs, "America/New_York")} ET
-                </p>
-                <ReleaseFigures event={featured} className="mt-4 border-t border-border/60 pt-3" />
-              </article>
+              <CalendarHeroCard event={featured} nowMs={nowMs} />
             ) : null}
 
             {upcomingBlocks.length > 0 ? (
@@ -717,7 +649,7 @@ const ReleaseBlockView = ({
       </p>
       <p className="ml-auto text-[13px] text-muted-foreground">
         {toneLabel(block.tone)}
-        <span className={cn("ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", dotClass(block.tone))} aria-hidden />
+        <span className={cn("ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", toneDotClass(block.tone))} aria-hidden />
       </p>
     </div>
     <ul className="mt-1">
