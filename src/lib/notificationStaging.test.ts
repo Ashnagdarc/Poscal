@@ -9,6 +9,7 @@ import {
   isDuePending,
   planCalendarAlert,
   selectClaimBatch,
+  selectStaleProcessing,
   shouldAlertRelease,
   shouldDrainAnotherBatch,
   type QueueCandidate,
@@ -34,10 +35,8 @@ describe("notification delivery", () => {
 
     const { claim } = selectClaimBatch({
       pending: [future, due],
-      processing: [],
       now,
       limit: 10,
-      staleAfterMs: 60_000,
     });
 
     expect(claim).toEqual([due]);
@@ -60,16 +59,43 @@ describe("notification delivery", () => {
       createdAtMs: 2,
       processingStartedAtMs: now - 1_000,
     });
-
-    const { claim } = selectClaimBatch({
-      pending: [],
-      processing: [fresh, stale],
-      now,
-      limit: 5,
-      staleAfterMs: 5 * 60 * 1000,
+    const inbox = row({
+      status: "processing",
+      channel: "in_app",
+      createdAtMs: 3,
+      processingStartedAtMs: now - 10 * 60 * 1000,
     });
 
-    expect(claim).toEqual([stale]);
+    const reclaimed = selectStaleProcessing({
+      processing: [fresh, stale, inbox],
+      now,
+      staleAfterMs: 5 * 60 * 1000,
+      limit: 5,
+    });
+
+    expect(reclaimed).toEqual([stale]);
+  });
+
+  it("reclaims stuck sends in time order and stops at the limit", () => {
+    const older = row({
+      status: "processing",
+      createdAtMs: 1,
+      processingStartedAtMs: now - 20 * 60 * 1000,
+    });
+    const newer = row({
+      status: "processing",
+      createdAtMs: 2,
+      processingStartedAtMs: now - 10 * 60 * 1000,
+    });
+
+    const reclaimed = selectStaleProcessing({
+      processing: [newer, older],
+      now,
+      staleAfterMs: 5 * 60 * 1000,
+      limit: 1,
+    });
+
+    expect(reclaimed).toEqual([older]);
   });
 
   it("retries a failed device and drops one the push service has forgotten", () => {
@@ -96,10 +122,8 @@ describe("notification delivery", () => {
 
     const { claim } = selectClaimBatch({
       pending: [inbox, push],
-      processing: [],
       now,
       limit: 10,
-      staleAfterMs: 60_000,
     });
 
     expect(claim).toEqual([push]);

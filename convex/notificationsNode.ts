@@ -146,10 +146,11 @@ export const processPendingBatch = internalAction({
     }
 
     const limit = Math.max(1, Math.min(args.limit ?? DEFAULT_BATCH_LIMIT, 100));
-    const claimed = await ctx.runMutation(internal.notifications.claimPendingBatch, {
-      limit,
+    await ctx.runMutation(internal.notifications.reclaimStaleProcessing, {
       staleAfterMs: DEFAULT_STALE_AFTER_MS,
+      limit,
     });
+    const claimed = await ctx.runMutation(internal.notifications.claimPendingBatch, { limit });
 
     const summary = {
       claimed: claimed.length,
