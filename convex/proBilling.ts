@@ -30,6 +30,7 @@ import {
   type ProPlan,
 } from "../shared/proPolicy";
 import {
+  isProductionOrigin,
   paymentEnvFromEnv,
   paymentEnvStatus,
   renewalMode,
@@ -88,11 +89,15 @@ async function liveApprovalRow(ctx: QueryCtx | MutationCtx) {
 
 /** The integration this deployment may charge today, without leaking key material. */
 export async function gatewayStatus(ctx: QueryCtx | MutationCtx) {
-  const status = paymentEnvStatus(paymentEnvFromEnv(await liveApprovalRow(ctx)));
+  const status = paymentEnvStatus(
+    paymentEnvFromEnv(await liveApprovalRow(ctx)),
+  );
+  const origin = process.env.PRO_APP_ORIGIN ?? "";
   const originConfigured = appOriginConfigured();
   return {
     ...status,
     originConfigured,
+    productionOrigin: isProductionOrigin(origin),
     ready: originConfigured && status.mode !== null,
   };
 }
@@ -1293,9 +1298,14 @@ export const setEnabled = mutation({
     if (args.enabled) {
       if (!args.confirmLaunch)
         throw new Error("Confirm the end of beta and Free limits first");
-      if (!(await gatewayStatus(ctx)).ready)
+      const gateway = await gatewayStatus(ctx);
+      if (!gateway.ready)
         throw new Error(
           "Configure and test the Paystack gateway before launch",
+        );
+      if (gateway.productionOrigin && gateway.mode !== "live")
+        throw new Error(
+          "Checkout still uses the test integration. Approve live charges before ending beta.",
         );
       const legacy = await ctx.db.query("paymentRecords").take(1);
       if (legacy.length)
@@ -1336,6 +1346,7 @@ export const adminOverview = query({
       liveKeyPresent: v.boolean(),
       testKeyPresent: v.boolean(),
       originConfigured: v.boolean(),
+      productionOrigin: v.boolean(),
       reason: v.union(
         v.literal("ok"),
         v.literal("ceiling"),
@@ -1364,6 +1375,7 @@ export const adminOverview = query({
         liveKeyPresent: gateway.liveKeyPresent,
         testKeyPresent: gateway.testKeyPresent,
         originConfigured: gateway.originConfigured,
+        productionOrigin: gateway.productionOrigin,
         reason: gateway.reason,
       },
       legacyPresent: !!(await ctx.db.query("paymentRecords").take(1)).length,

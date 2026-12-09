@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  launchBlocker,
   liveApprovalBlocker,
   paymentModeNotice,
   type GatewayState,
@@ -12,6 +13,7 @@ const base: GatewayState = {
   liveKeyPresent: true,
   testKeyPresent: true,
   originConfigured: true,
+  productionOrigin: true,
   reason: "ok",
 };
 
@@ -87,5 +89,27 @@ describe("liveApprovalBlocker", () => {
     expect(liveApprovalBlocker({ ...base, reason: "key-mismatch" })).toContain(
       "sk_live_",
     );
+  });
+});
+
+describe("launchBlocker", () => {
+  it("stops the public site from ending beta on test money", () => {
+    expect(launchBlocker(base)).toContain("test integration");
+  });
+
+  it("says nothing once the live integration is approved", () => {
+    expect(
+      launchBlocker({ ...base, mode: "live", liveApproved: true }),
+    ).toBeNull();
+  });
+
+  it("lets a preview deployment launch on its test integration", () => {
+    expect(launchBlocker({ ...base, productionOrigin: false })).toBeNull();
+  });
+
+  it("does not blame the launch when no integration is configured at all", () => {
+    expect(
+      launchBlocker({ ...base, mode: null, reason: "key-missing" }),
+    ).toBeNull();
   });
 });

@@ -1554,6 +1554,52 @@ describe("live payment approval gate", () => {
     );
   });
 
+  it("refuses to end beta on production while checkout quotes the test integration", async () => {
+    // Test money must never buy a real subscription on the public site.
+    const { user, userId, t } = await setup(false);
+    bothIntegrations();
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await expect(
+      user.mutation(api.proBilling.setEnabled, {
+        enabled: true,
+        confirmLaunch: true,
+      }),
+    ).rejects.toThrow("test integration");
+    expect((await user.query(api.proBilling.adminOverview, {})).enabled).toBe(
+      false,
+    );
+  });
+
+  it("ends beta on production once live charges are approved", async () => {
+    const { user, userId, t } = await setup(false);
+    bothIntegrations();
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await user.mutation(api.proBilling.approveLivePayments, {
+      confirmLive: true,
+    });
+    await user.mutation(api.proBilling.setEnabled, {
+      enabled: true,
+      confirmLaunch: true,
+    });
+    expect((await user.query(api.proBilling.adminOverview, {})).enabled).toBe(
+      true,
+    );
+  });
+
+  it("lets a preview deployment launch on the test integration", async () => {
+    const { user, userId, t } = await setup(false);
+    bothIntegrations();
+    vi.stubEnv("PRO_APP_ORIGIN", "https://poscal-preview.vercel.app");
+    await t.run((ctx) => ctx.db.patch(userId, { role: "admin" }));
+    await user.mutation(api.proBilling.setEnabled, {
+      enabled: true,
+      confirmLaunch: true,
+    });
+    expect((await user.query(api.proBilling.adminOverview, {})).enabled).toBe(
+      true,
+    );
+  });
+
   it("sends new orders to live and records the approval actor", async () => {
     const { t, user, userId } = await setup();
     bothIntegrations();
@@ -1608,6 +1654,8 @@ describe("live payment approval gate", () => {
       liveApproved: false,
       liveKeyPresent: true,
       testKeyPresent: true,
+      originConfigured: true,
+      productionOrigin: true,
     });
     expect(JSON.stringify(overview)).not.toContain("sk_");
   });

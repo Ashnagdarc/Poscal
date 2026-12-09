@@ -2,7 +2,11 @@ import { useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
-import { liveApprovalBlocker, paymentModeNotice } from "@/lib/proPaymentMode";
+import {
+  launchBlocker,
+  liveApprovalBlocker,
+  paymentModeNotice,
+} from "@/lib/proPaymentMode";
 import { toast } from "sonner";
 
 export default function AdminBilling() {
@@ -42,6 +46,7 @@ export default function AdminBilling() {
   };
   if (!overview) return <main className="p-6">Loading billing controls…</main>;
   const liveBlocker = liveApprovalBlocker(overview.gateway);
+  const betaBlocker = overview.enabled ? null : launchBlocker(overview.gateway);
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-5 py-8">
       <div>
@@ -70,6 +75,9 @@ export default function AdminBilling() {
             launch.
           </p>
         )}
+        {betaBlocker && (
+          <p className="text-sm text-destructive">{betaBlocker}</p>
+        )}
         {!overview.enabled && (
           <label className="flex gap-2 text-sm">
             <input
@@ -83,6 +91,7 @@ export default function AdminBilling() {
         <Button
           disabled={
             busy ||
+            betaBlocker !== null ||
             (!overview.enabled &&
               (!confirmed || !overview.ready || overview.legacyPresent))
           }

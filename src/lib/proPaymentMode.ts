@@ -1,7 +1,20 @@
 import type { PaymentEnvStatus } from "../../convex/proPaymentEnv";
 
 /** Mirrors the `gateway` field of `proBilling.adminOverview`. */
-export type GatewayState = PaymentEnvStatus & { originConfigured: boolean };
+export type GatewayState = PaymentEnvStatus & {
+  originConfigured: boolean;
+  productionOrigin: boolean;
+};
+
+/**
+ * Ending beta on the public site while checkout quotes the test integration
+ * would sell a real subscription for test money, so the button says why it waits.
+ */
+export function launchBlocker(gateway: GatewayState): string | null {
+  if (gateway.productionOrigin && gateway.mode === "test")
+    return "Checkout still uses the test integration. Approve live charges before ending beta.";
+  return null;
+}
 
 /**
  * Approving live only takes effect while the deployment ceiling allows the live

@@ -35,6 +35,16 @@ export function paymentEnvFromEnv(liveApproved: boolean): PaymentEnvConfig {
   };
 }
 
+/**
+ * The public site is the only origin where a test charge would hand out a real
+ * subscription, so it is the only one that demands the live integration.
+ */
+export function isProductionOrigin(origin: string | undefined): boolean {
+  return (
+    origin === "https://poscalfx.com" || origin === "https://www.poscalfx.com"
+  );
+}
+
 export function paymentEnvStatus(cfg: PaymentEnvConfig): PaymentEnvStatus {
   const ceiling = cfg.ceiling ?? "";
   const base = {

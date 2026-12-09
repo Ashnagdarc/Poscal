@@ -5,6 +5,7 @@ import {
   paymentEnvStatus,
   renewalMode,
   resolvePaymentMode,
+  isProductionOrigin,
 } from "./proPaymentEnv";
 
 const live = "sk_live_real";
@@ -128,5 +129,18 @@ describe("paymentEnvFromEnv", () => {
     expect(resolvePaymentMode(paymentEnvFromEnv(false))).toBe("test");
     expect(resolvePaymentMode(paymentEnvFromEnv(true))).toBe("live");
     vi.unstubAllEnvs();
+  });
+});
+
+describe("isProductionOrigin", () => {
+  it("names only the public Poscal hosts", () => {
+    expect(isProductionOrigin("https://poscalfx.com")).toBe(true);
+    expect(isProductionOrigin("https://www.poscalfx.com")).toBe(true);
+  });
+
+  it("treats a preview or missing origin as somewhere test money is allowed", () => {
+    expect(isProductionOrigin("https://poscal-preview.vercel.app")).toBe(false);
+    expect(isProductionOrigin("")).toBe(false);
+    expect(isProductionOrigin(undefined)).toBe(false);
   });
 });
