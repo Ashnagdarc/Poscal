@@ -14,23 +14,30 @@ import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "../../convex/_generated/api";
+import { useCurrency } from "@/contexts/CurrencyContext";
 import {
   currencyLabel,
   dayKind,
+  defaultCurrencyFilter,
+  formatZoneClock,
   impactSummary,
   impactTone,
   isForexFactoryDetailUrl,
-  type ImpactTone,
+  nextUpEvent,
   releaseVerdict,
   shortRelative,
-  splitDayReleases,
-  formatZoneClock,
+  timeBlocks,
   toneLabel,
-  type DayKind,
+  visibleCurrencies,
+  type ImpactTone,
+  type ReleaseBlock,
 } from "@/lib/calendarRelease";
 import { cn } from "@/lib/utils";
 
 type ImpactFilter = "all" | "high" | "medium" | "low";
+
+/** "auto" follows the account currency, "all" ignores currency entirely. */
+type CurrencyChoice = "auto" | "all" | string;
 
 type CalendarEvent = {
   id: string;
@@ -45,7 +52,7 @@ type CalendarEvent = {
   detailUrl?: string | null;
 };
 
-const EARLIER_PAGE = 8;
+const RELEASED_PAGE = 6;
 
 /** Three days, centered on the selection, so the strip is the same width on every phone. */
 const visibleDaysFor = (selected: Date) =>
@@ -66,12 +73,11 @@ const formatValue = (value: string | null, unit: string | null) => {
 
 const timerParts = (label: string) => {
   if (label.startsWith("In ")) return { kicker: "In", value: label.slice(3) };
-  if (label.endsWith(" ago")) return { kicker: "Ago", value: label.slice(0, -4) };
+  if (label.endsWith(" ago")) return { kicker: null, value: label };
   return { kicker: null, value: label };
 };
 
-const dotClass = (tone: ImpactTone, muted: boolean) => {
-  if (muted) return "bg-muted-foreground/40";
+const dotClass = (tone: ImpactTone) => {
   switch (tone) {
     case "high":
       return "bg-destructive";
@@ -88,6 +94,38 @@ const dotClass = (tone: ImpactTone, muted: boolean) => {
   }
 };
 
+/** Stays inside the entrance stagger without letting a long day crawl in. */
+const stagger = (index: number) => ({ animationDelay: `${Math.min(index, 8) * 45}ms` });
+
+const Chip = ({
+  active,
+  onClick,
+  label,
+  count,
+}: {
+  active: boolean;
+  onClick: () => void;
+  label: string;
+  count?: number;
+}) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-pressed={active}
+    className={cn(
+      "flex h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors",
+      active
+        ? "bg-secondary text-foreground ring-1 ring-brand/40"
+        : "text-muted-foreground hover:text-foreground",
+    )}
+  >
+    <span className="truncate">{label}</span>
+    {count === undefined ? null : (
+      <span className="tabular-nums font-medium text-muted-foreground">{count}</span>
+    )}
+  </button>
+);
+
 const ReleaseFigures = ({ event, className }: { event: CalendarEvent; className?: string }) => {
   const tone = impactTone(event.impact);
   const verdict = releaseVerdict(event.actual, event.estimate);
@@ -95,7 +133,7 @@ const ReleaseFigures = ({ event, className }: { event: CalendarEvent; className?
 
   if (tone === "holiday") {
     return (
-      <p className={cn("text-xs leading-relaxed text-muted-foreground", className)}>
+      <p className={cn("text-[13px] leading-relaxed text-muted-foreground", className)}>
         {impactSummary(tone)}
       </p>
     );
@@ -112,9 +150,7 @@ const ReleaseFigures = ({ event, className }: { event: CalendarEvent; className?
       <dl className="grid grid-cols-3 gap-2">
         {figures.map((figure) => (
           <div key={figure.label} className="min-w-0">
-            <dt className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
-              {figure.label}
-            </dt>
+            <dt className="text-[13px] font-medium text-muted-foreground">{figure.label}</dt>
             <dd
               className={cn(
                 "mt-0.5 break-words tabular-nums text-foreground",
@@ -127,8 +163,8 @@ const ReleaseFigures = ({ event, className }: { event: CalendarEvent; className?
         ))}
       </dl>
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="min-w-0 text-xs leading-relaxed text-muted-foreground">{impactSummary(tone)}</p>
-        {verdict ? <p className="text-xs font-medium text-foreground">{verdict}</p> : null}
+        <p className="min-w-0 text-[13px] leading-relaxed text-muted-foreground">{impactSummary(tone)}</p>
+        {verdict ? <p className="text-[13px] font-semibold text-foreground">{verdict}</p> : null}
       </div>
       {detailUrl ? (
         <a
@@ -145,15 +181,91 @@ const ReleaseFigures = ({ event, className }: { event: CalendarEvent; className?
   );
 };
 
+/**
+ * One release, read the same way whether it has printed or not: the number that
+ * is known sits in the right column, so a scan of the column answers the question.
+ */
+const ReleaseRow = ({
+  item,
+  released,
+  open,
+  onToggle,
+}: {
+  item: CalendarEvent;
+  released: boolean;
+  open: boolean;
+  onToggle: () => void;
+}) => {
+  const tone = impactTone(item.impact);
+  const verdict = releaseVerdict(item.actual, item.estimate);
+  const headline = released
+    ? formatValue(item.actual, item.unit)
+    : item.estimate
+      ? `${item.estimate}${item.unit ?? ""}`
+      : null;
+
+  return (
+    <li className="border-b border-border/50 last:border-b-0">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 py-3 text-left"
+      >
+        <span className="min-w-0">
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground">
+            <span className="font-semibold text-foreground">{item.country}</span>
+            <span
+              className={cn("h-1.5 w-1.5 rounded-full", dotClass(tone))}
+              aria-hidden
+            />
+            <span>{toneLabel(tone)}</span>
+          </span>
+          <span className="mt-1 block break-words text-sm font-medium leading-snug text-foreground">
+            {item.event}
+          </span>
+          {released ? (
+            <span className="mt-1 block text-[13px] text-muted-foreground">
+              {verdict ?? (item.estimate ? `Forecast ${item.estimate}${item.unit ?? ""}` : "No forecast")}
+              {item.previous ? ` · Previous ${item.previous}${item.unit ?? ""}` : ""}
+            </span>
+          ) : item.previous ? (
+            <span className="mt-1 block text-[13px] text-muted-foreground">
+              Previous {item.previous}{item.unit ?? ""}
+            </span>
+          ) : null}
+        </span>
+        <span className="text-right">
+          <span
+            className={cn(
+              "block break-words tabular-nums",
+              released ? "text-base font-semibold text-foreground" : "text-sm font-medium text-foreground/80",
+            )}
+          >
+            {headline ?? "—"}
+          </span>
+        </span>
+      </button>
+      {open ? (
+        <div className="pb-3">
+          <ReleaseFigures event={item} />
+        </div>
+      ) : null}
+    </li>
+  );
+};
+
 const News = () => {
   const [impact, setImpact] = useState<ImpactFilter>("all");
+  const [currencyChoice, setCurrencyChoice] = useState<CurrencyChoice>("auto");
   const [refreshing, setRefreshing] = useState(false);
   const [selectedDay, setSelectedDay] = useState(() => startOfDay(new Date()));
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [earlierCount, setEarlierCount] = useState(EARLIER_PAGE);
+  const [releasedCount, setReleasedCount] = useState(RELEASED_PAGE);
   const pulling = useRef(false);
   const refreshCalendar = useAction(api.news.refreshCalendar);
+  const { currency: accountCurrency } = useCurrency();
 
   const range = useMemo(() => loadedRangeFor(selectedDay), [selectedDay]);
   const visibleDays = useMemo(() => visibleDaysFor(selectedDay), [selectedDay]);
@@ -192,8 +304,8 @@ const News = () => {
 
   useEffect(() => {
     setExpandedId(null);
-    setEarlierCount(EARLIER_PAGE);
-  }, [selectedDay, impact]);
+    setReleasedCount(RELEASED_PAGE);
+  }, [selectedDay, impact, currencyChoice]);
 
   const handleRefresh = async () => {
     if (pulling.current) return;
@@ -210,35 +322,45 @@ const News = () => {
     }
   };
 
+  const dayRows = useMemo(
+    () =>
+      ((events ?? []) as CalendarEvent[]).filter((event) =>
+        isSameDay(event.scheduledAtMs, selectedDay),
+      ),
+    [events, selectedDay],
+  );
+
+  const currencies = useMemo(() => visibleCurrencies(dayRows), [dayRows]);
+  const activeCurrency =
+    currencyChoice === "auto"
+      ? defaultCurrencyFilter(currencies, accountCurrency.code)
+      : currencyChoice === "all"
+        ? null
+        : currencyChoice;
+
   const dayCounts = useMemo(() => {
-    const rows = events ?? [];
+    const rows = (events ?? []) as CalendarEvent[];
     return visibleDays.map((day) => ({
       day,
-      count: rows.filter((event) => isSameDay(event.scheduledAtMs, day)).length,
+      highCount: rows.filter(
+        (event) => isSameDay(event.scheduledAtMs, day) && impactTone(event.impact) === "high",
+      ).length,
     }));
   }, [events, visibleDays]);
 
   const filteredDayEvents = useMemo(() => {
-    const rows = ((events ?? []) as CalendarEvent[]).filter((event) =>
-      isSameDay(event.scheduledAtMs, selectedDay),
-    );
-    if (impact === "all") return rows;
-    return rows.filter((event) => {
+    return dayRows.filter((event) => {
+      if (activeCurrency && event.country.trim().toUpperCase() !== activeCurrency) return false;
+      if (impact === "all") return true;
       const tone = impactTone(event.impact);
       if (impact === "low") return tone === "low" || tone === "holiday";
       return tone === impact;
     });
-  }, [events, impact, selectedDay]);
-
-  const selectedKind: DayKind = dayKind(selectedDay.getTime(), nowMs);
-  const { current, earlier } = useMemo(
-    () => splitDayReleases(filteredDayEvents, nowMs, selectedKind),
-    [filteredDayEvents, nowMs, selectedKind],
-  );
+  }, [activeCurrency, dayRows, impact]);
 
   const impactCounts = useMemo(() => {
-    const rows = ((events ?? []) as CalendarEvent[]).filter((event) =>
-      isSameDay(event.scheduledAtMs, selectedDay),
+    const rows = dayRows.filter(
+      (event) => !activeCurrency || event.country.trim().toUpperCase() === activeCurrency,
     );
     return {
       all: rows.length,
@@ -249,19 +371,22 @@ const News = () => {
         return tone === "low" || tone === "holiday";
       }).length,
     };
-  }, [events, selectedDay]);
+  }, [activeCurrency, dayRows]);
 
-  const featured =
-    current.find((event) => event.scheduledAtMs > nowMs) ??
-    [...current].reverse().find((event) => event.scheduledAtMs <= nowMs) ??
-    null;
+  const featured = nextUpEvent(filteredDayEvents, nowMs, activeCurrency);
+  const rest = featured
+    ? filteredDayEvents.filter((event) => event.id !== featured.id)
+    : filteredDayEvents;
+  const upcomingBlocks = timeBlocks(rest.filter((event) => event.scheduledAtMs > nowMs));
+  const releasedAll = rest
+    .filter((event) => event.scheduledAtMs <= nowMs)
+    .sort((a, b) => b.scheduledAtMs - a.scheduledAtMs);
+  const releasedBlocks = timeBlocks(releasedAll.slice(0, releasedCount));
+  const hiddenReleased = Math.max(releasedAll.length - releasedCount, 0);
+
   const featuredTimer = featured ? timerParts(shortRelative(featured.scheduledAtMs, nowMs)) : null;
-  const alsoCurrent = featured ? current.filter((event) => event.id !== featured.id) : current;
-  const visibleEarlier = earlier.slice(0, earlierCount);
-  const hiddenEarlier = Math.max(earlier.length - visibleEarlier.length, 0);
   const isLoading = events === undefined;
-  const isToday = selectedKind === "today";
-  const currentHeading = selectedKind === "future" ? "Scheduled" : "Recent";
+  const isToday = dayKind(selectedDay.getTime(), nowMs) === "today";
 
   const shiftDay = (delta: number) => {
     setSelectedDay((day) => startOfDay(addDays(day, delta)));
@@ -274,8 +399,8 @@ const News = () => {
   return (
     <div className="flex min-h-full w-full min-w-0 flex-col overflow-x-clip bg-background">
       <PageHeader
-        title="News"
-        subtitle="Recent releases"
+        title="Calendar"
+        subtitle="Economic releases"
         className="px-4 sm:px-6 lg:px-8"
         containerClassName="lg:max-w-5xl"
         icon={<CalendarDays className="h-5 w-5" />}
@@ -297,7 +422,7 @@ const News = () => {
         id="main-content"
         className="mx-auto w-full min-w-0 max-w-2xl flex-1 space-y-5 px-4 pb-8 sm:px-6 md:max-w-3xl lg:max-w-5xl lg:px-8"
       >
-        <p className="text-xs text-muted-foreground">
+        <p className="text-[13px] text-muted-foreground">
           Forex Factory
           {ingestState?.lastIngestAtMs
             ? ` · updated ${formatDistanceToNow(ingestState.lastIngestAtMs, { addSuffix: true })}`
@@ -321,7 +446,7 @@ const News = () => {
               <p className="truncate font-display text-base font-semibold text-foreground">
                 {isToday ? "Today" : format(selectedDay, "EEEE")}
               </p>
-              <p className="truncate text-xs text-muted-foreground">
+              <p className="truncate text-[13px] text-muted-foreground">
                 {format(visibleDays[0], "MMM d")} – {format(visibleDays[2], "MMM d")}
               </p>
             </div>
@@ -331,7 +456,7 @@ const News = () => {
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="h-11 rounded-xl px-2.5 text-xs"
+                  className="h-11 rounded-xl px-2.5 text-[13px]"
                   onClick={goToToday}
                 >
                   Today
@@ -351,285 +476,208 @@ const News = () => {
           </div>
 
           <div className="grid grid-cols-3 gap-2">
-            {dayCounts.map(({ day, count }) => {
+            {dayCounts.map(({ day, highCount }) => {
               const selected = isSameDay(day, selectedDay);
               const today = isSameDay(day, nowMs);
-              const passed = dayKind(day.getTime(), nowMs) === "past";
               return (
                 <button
                   key={day.toISOString()}
                   type="button"
                   onClick={() => setSelectedDay(startOfDay(day))}
                   className={cn(
-                    "flex min-h-16 min-w-0 flex-col items-center justify-center rounded-2xl px-2 py-2 transition-colors",
+                    "flex min-h-16 min-w-0 flex-col items-center justify-center rounded-2xl px-2 py-2 ring-1 transition-colors",
                     selected
-                      ? "bg-brand text-brand-foreground"
-                      : "bg-secondary text-muted-foreground hover:text-foreground",
-                    !selected && passed && "text-muted-foreground/60",
-                    !selected && today && "ring-1 ring-brand/40",
+                      ? "bg-secondary text-foreground ring-brand"
+                      : "bg-secondary/60 text-muted-foreground ring-transparent hover:text-foreground",
+                    !selected && today && "ring-brand/40",
                   )}
                   aria-pressed={selected}
                   aria-current={today ? "date" : undefined}
                   aria-label={format(day, "EEEE, MMMM d")}
                 >
-                  <span className="text-[11px] font-semibold uppercase tracking-wide">
+                  <span className="text-[13px] font-semibold uppercase">
                     {format(day, "EEE")}
                   </span>
                   <span
                     className={cn(
                       "font-display text-lg font-semibold tabular-nums",
-                      selected ? "text-brand-foreground" : "text-foreground",
-                      !selected && passed && "text-muted-foreground/70",
+                      selected ? "text-foreground" : "text-muted-foreground",
                     )}
                   >
                     {format(day, "d")}
                   </span>
-                  <span
-                    className={cn(
-                      "mt-1 h-1 w-1 rounded-full",
-                      count > 0
-                        ? selected
-                          ? "bg-brand-foreground/80"
-                          : "bg-brand"
-                        : "bg-transparent",
-                    )}
-                    aria-hidden
-                  />
+                  <span className="mt-0.5 text-[13px] font-medium tabular-nums text-destructive">
+                    {highCount > 0 ? `${highCount} high` : ""}
+                  </span>
                 </button>
               );
             })}
           </div>
         </section>
 
-        <div
-          className="grid grid-cols-4 gap-1 rounded-2xl bg-secondary p-1"
-          role="group"
-          aria-label="Filter by impact"
-        >
-          {(
-            [
-              { id: "all", label: "All", count: impactCounts.all },
-              { id: "high", label: "High", count: impactCounts.high },
-              { id: "medium", label: "Med", count: impactCounts.medium },
-              { id: "low", label: "Low", count: impactCounts.low },
-            ] as const
-          ).map((filter) => (
-            <button
-              key={filter.id}
-              type="button"
-              onClick={() => setImpact(filter.id)}
-              className={cn(
-                "flex h-11 min-w-0 items-center justify-center gap-1 rounded-xl px-1 text-xs font-semibold",
-                impact === filter.id
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground",
-              )}
-              aria-pressed={impact === filter.id}
-            >
-              <span className="truncate">{filter.label}</span>
-              {!isLoading ? (
-                <span className="tabular-nums text-[10px] text-muted-foreground">{filter.count}</span>
-              ) : null}
-            </button>
-          ))}
+        <div className="space-y-2">
+          <div
+            className="flex gap-1 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="group"
+            aria-label="Filter by currency"
+          >
+            <Chip
+              active={activeCurrency === null}
+              onClick={() => setCurrencyChoice("all")}
+              label="All currencies"
+            />
+            {currencies.map((row) => (
+              <Chip
+                key={row.country}
+                active={activeCurrency === row.country}
+                onClick={() => setCurrencyChoice(row.country)}
+                label={row.country}
+                count={row.highCount > 0 ? row.highCount : row.count}
+              />
+            ))}
+          </div>
+          <div
+            className="flex gap-1 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            role="group"
+            aria-label="Filter by impact"
+          >
+            {(
+              [
+                { id: "all", label: "All impact", count: impactCounts.all },
+                { id: "high", label: "High", count: impactCounts.high },
+                { id: "medium", label: "Medium", count: impactCounts.medium },
+                { id: "low", label: "Low", count: impactCounts.low },
+              ] as const
+            ).map((filter) => (
+              <Chip
+                key={filter.id}
+                active={impact === filter.id}
+                onClick={() => setImpact(filter.id)}
+                label={filter.label}
+                count={isLoading ? undefined : filter.count}
+              />
+            ))}
+          </div>
         </div>
 
         {isLoading ? (
           <div className="space-y-3">
-            <Skeleton className="h-56 w-full rounded-3xl" />
-            <Skeleton className="h-16 w-full rounded-2xl" />
-            <Skeleton className="h-16 w-full rounded-2xl" />
+            <Skeleton className="h-52 w-full rounded-3xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
+            <Skeleton className="h-14 w-full rounded-xl" />
           </div>
         ) : filteredDayEvents.length === 0 ? (
           <div className="px-2 py-16 text-center">
             <p className="font-medium text-foreground">No releases</p>
             <p className="mx-auto mt-1 max-w-xs text-sm text-muted-foreground">
               {impact === "all"
-                ? "Nothing is scheduled for this day."
-                : `No ${impact} impact releases on this day.`}
+                ? activeCurrency
+                  ? `Nothing is scheduled for ${activeCurrency} on this day.`
+                  : "Nothing is scheduled for this day."
+                : `No ${impact} impact releases in this view.`}
             </p>
+            {dayRows.length > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                className="mt-3 h-11 rounded-xl text-sm text-brand"
+                onClick={() => {
+                  setImpact("all");
+                  setCurrencyChoice("all");
+                }}
+              >
+                Clear filters
+              </Button>
+            ) : null}
           </div>
         ) : (
           <div className="space-y-8">
-            {current.length > 0 ? (
-              <section className="space-y-3" aria-label={currentHeading}>
-                <div className="flex items-end justify-between gap-3">
-                  <div className="min-w-0">
-                    <h2 className="font-display text-lg font-semibold text-foreground">
-                      {currentHeading}
-                    </h2>
-                    <p className="text-xs text-muted-foreground">
-                      {isToday
-                        ? "Upcoming and just released"
-                        : format(selectedDay, "EEEE, MMMM d")}
+            {featured ? (
+              <article className="rounded-3xl bg-secondary px-4 py-4 sm:px-5">
+                <p className="text-[13px] font-semibold uppercase tracking-[0.16em] text-brand">
+                  {featured.scheduledAtMs > nowMs ? "Up next" : "Last print"}
+                </p>
+                <div className="mt-2 flex items-end gap-3">
+                  <p className="font-display text-3xl font-semibold leading-none tracking-tight tabular-nums text-foreground">
+                    {featuredTimer?.value}
+                  </p>
+                  {featuredTimer?.kicker ? (
+                    <p className="pb-1 text-[13px] font-medium text-muted-foreground">
+                      {featuredTimer.kicker.toLowerCase()}
                     </p>
-                  </div>
-                  <p className="shrink-0 text-[10px] uppercase tracking-wide text-muted-foreground">
-                    Local time
+                  ) : null}
+                </div>
+                <h2 className="mt-3 break-words font-display text-xl font-semibold leading-snug text-foreground">
+                  {featured.event}
+                </h2>
+                <p className="mt-1.5 text-sm text-muted-foreground">
+                  <span className="font-semibold text-foreground">{featured.country}</span>
+                  <span className="mx-1.5 text-border" aria-hidden>
+                    ·
+                  </span>
+                  {currencyLabel(featured.country)}
+                  <span className="mx-1.5 text-border" aria-hidden>
+                    ·
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={cn("h-1.5 w-1.5 rounded-full", dotClass(impactTone(featured.impact)))}
+                      aria-hidden
+                    />
+                    {toneLabel(impactTone(featured.impact))}
+                  </span>
+                </p>
+                <p className="mt-1 text-[13px] tabular-nums text-muted-foreground">
+                  {format(featured.scheduledAtMs, "HH:mm")} local ·{" "}
+                  {formatZoneClock(featured.scheduledAtMs, "America/New_York")} ET
+                </p>
+                <ReleaseFigures event={featured} className="mt-4 border-t border-border/60 pt-3" />
+              </article>
+            ) : null}
+
+            {upcomingBlocks.length > 0 ? (
+              <section className="space-y-4" aria-label="Still to come">
+                {upcomingBlocks.map((block, index) => (
+                  <ReleaseBlockView
+                    key={block.key}
+                    block={block}
+                    released={false}
+                    nowMs={nowMs}
+                    staggerIndex={index}
+                    expandedId={expandedId}
+                    onToggle={(id) => setExpandedId(id === expandedId ? null : id)}
+                  />
+                ))}
+              </section>
+            ) : null}
+
+            {releasedBlocks.length > 0 ? (
+              <section className="space-y-4" aria-label="Released">
+                <div className="flex items-baseline justify-between gap-3">
+                  <h2 className="font-display text-lg font-semibold text-foreground">Released</h2>
+                  <p className="text-[13px] tabular-nums text-muted-foreground">
+                    {releasedAll.length + (featured && featured.scheduledAtMs <= nowMs ? 1 : 0)} printed
                   </p>
                 </div>
-
-                {featured ? (
-                  <article className="rounded-3xl bg-secondary px-4 py-4 sm:px-5">
-                    <div className="mb-3 flex items-center justify-between gap-3">
-                      <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-brand">
-                        {isToday ? "Recent" : "Scheduled"}
-                      </p>
-                      <p className="text-xs font-medium text-muted-foreground">
-                        {featured.scheduledAtMs > nowMs ? "Up next" : "Just released"}
-                      </p>
-                    </div>
-                    <div className="grid grid-cols-[6.75rem_minmax(0,1fr)] items-start gap-x-3 sm:gap-x-4">
-                      <div className="border-r border-border/70 pr-3">
-                        {featuredTimer?.kicker ? (
-                          <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-                            {featuredTimer.kicker}
-                          </p>
-                        ) : null}
-                        <p className="font-display text-2xl font-semibold leading-none tracking-tight text-foreground">
-                          {featuredTimer?.value}
-                        </p>
-                        <p className="mt-3 text-sm font-semibold tabular-nums text-foreground">
-                          {format(featured.scheduledAtMs, "HH:mm")}
-                        </p>
-                        <p className="text-[11px] tabular-nums text-muted-foreground">
-                          {formatZoneClock(featured.scheduledAtMs, "America/New_York")} ET
-                        </p>
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="break-words text-base font-semibold leading-snug text-foreground sm:text-lg">
-                          {featured.event}
-                        </h3>
-                        <p className="mt-1.5 text-sm text-muted-foreground">
-                          <span className="font-semibold text-foreground">{featured.country}</span>
-                          <span className="mx-1.5 text-border" aria-hidden>
-                            ·
-                          </span>
-                          {currencyLabel(featured.country)}
-                        </p>
-                        <p className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                          <span
-                            className={cn(
-                              "h-1.5 w-1.5 rounded-full",
-                              dotClass(impactTone(featured.impact), false),
-                            )}
-                            aria-hidden
-                          />
-                          {toneLabel(impactTone(featured.impact))}
-                        </p>
-                      </div>
-                    </div>
-                    <ReleaseFigures
-                      event={featured}
-                      className="mt-4 border-t border-border/60 pt-3"
-                    />
-                  </article>
-                ) : null}
-
-                {alsoCurrent.length > 0 ? (
-                  <ul>
-                    {alsoCurrent.map((item) => {
-                      const tone = impactTone(item.impact);
-                      const open = expandedId === item.id;
-                      const recent = item.scheduledAtMs <= nowMs;
-                      return (
-                        <li
-                          key={item.id}
-                          className="grid grid-cols-[6.75rem_minmax(0,1fr)] gap-x-3 border-b border-border/60 py-3"
-                        >
-                          <button
-                            type="button"
-                            className="col-span-2 grid grid-cols-subgrid items-start text-left"
-                            aria-expanded={open}
-                            onClick={() => setExpandedId(open ? null : item.id)}
-                          >
-                            <span className="border-r border-border/60 pr-3">
-                              <span className="block text-sm font-semibold tabular-nums text-foreground">
-                                {format(item.scheduledAtMs, "HH:mm")}
-                              </span>
-                              <span className="mt-0.5 block text-xs font-medium text-brand">
-                                {recent ? "Recent" : shortRelative(item.scheduledAtMs, nowMs)}
-                              </span>
-                            </span>
-                            <span className="min-w-0">
-                              <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                                <span className="font-semibold text-foreground">{item.country}</span>
-                                <span className="inline-flex items-center gap-1.5">
-                                  <span
-                                    className={cn("h-1.5 w-1.5 rounded-full", dotClass(tone, false))}
-                                    aria-hidden
-                                  />
-                                  {toneLabel(tone)}
-                                </span>
-                              </span>
-                              <span className="mt-1 block break-words text-sm font-medium leading-snug text-foreground">
-                                {item.event}
-                              </span>
-                            </span>
-                          </button>
-                          {open ? (
-                            <div className="col-start-2 pb-1">
-                              <ReleaseFigures event={item} className="pt-1" />
-                            </div>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                ) : null}
-              </section>
-            ) : (
-              <div className="px-1">
-                <h2 className="font-display text-lg font-semibold text-foreground">
-                  {isToday ? "Recent" : "Passed"}
-                </h2>
-                <p className="mt-1 text-sm text-muted-foreground">
-                  {isToday
-                    ? "Nothing current left today. Earlier releases are faded below."
-                    : "This day has passed. Earlier releases stay faded."}
-                </p>
-              </div>
-            )}
-
-            {earlier.length > 0 ? (
-              <section className="space-y-1" aria-label="Earlier releases">
-                <div className="px-0.5">
-                  <h2 className="text-sm font-medium text-muted-foreground">Earlier</h2>
-                  <p className="text-xs text-muted-foreground/80">Passed releases, faded</p>
-                </div>
-                <ul>
-                  {visibleEarlier.map((item) => {
-                    const tone = impactTone(item.impact);
-                    return (
-                      <li
-                        key={item.id}
-                        aria-disabled="true"
-                        className="pointer-events-none grid grid-cols-[6.75rem_minmax(0,1fr)] gap-x-3 border-t border-border/40 py-3 opacity-50"
-                      >
-                        <span className="text-sm tabular-nums text-muted-foreground">
-                          {format(item.scheduledAtMs, "HH:mm")}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="break-words text-sm leading-snug text-muted-foreground">
-                            <span className="mr-2 text-xs font-semibold">{item.country}</span>
-                            {item.event}
-                          </p>
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">
-                            {toneLabel(tone)}
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {hiddenEarlier > 0 ? (
+                {releasedBlocks.map((block, index) => (
+                  <ReleaseBlockView
+                    key={block.key}
+                    block={block}
+                    released
+                    nowMs={nowMs}
+                    staggerIndex={index}
+                    expandedId={expandedId}
+                    onToggle={(id) => setExpandedId(id === expandedId ? null : id)}
+                  />
+                ))}
+                {hiddenReleased > 0 ? (
                   <Button
                     type="button"
                     variant="ghost"
                     className="h-11 w-full rounded-xl text-sm text-muted-foreground"
-                    onClick={() => setEarlierCount((count) => count + EARLIER_PAGE)}
+                    onClick={() => setReleasedCount((count) => count + RELEASED_PAGE)}
                   >
-                    Show {hiddenEarlier} more passed
+                    Show {hiddenReleased} more released
                   </Button>
                 ) : null}
               </section>
@@ -640,5 +688,50 @@ const News = () => {
     </div>
   );
 };
+
+const ReleaseBlockView = ({
+  block,
+  released,
+  nowMs,
+  staggerIndex,
+  expandedId,
+  onToggle,
+}: {
+  block: ReleaseBlock<CalendarEvent>;
+  released: boolean;
+  nowMs: number;
+  staggerIndex: number;
+  expandedId: string | null;
+  onToggle: (id: string) => void;
+}) => (
+  <div
+    className="animate-in fade-in slide-in-from-bottom-1 duration-300 motion-reduce:animate-none"
+    style={stagger(staggerIndex)}
+  >
+    <div className="flex items-baseline gap-2">
+      <p className="font-display text-sm font-semibold tabular-nums text-foreground">
+        {format(block.atMs, "HH:mm")}
+      </p>
+      <p className="text-[13px] font-medium tabular-nums text-brand">
+        {shortRelative(block.atMs, nowMs)}
+      </p>
+      <p className="ml-auto text-[13px] text-muted-foreground">
+        {toneLabel(block.tone)}
+        <span className={cn("ml-1.5 inline-block h-1.5 w-1.5 rounded-full align-middle", dotClass(block.tone))} aria-hidden />
+      </p>
+    </div>
+    <ul className="mt-1">
+      {block.events.map((item) => (
+        <ReleaseRow
+          key={item.id}
+          item={item}
+          released={released}
+          open={expandedId === item.id}
+          onToggle={() => onToggle(item.id)}
+        />
+      ))}
+    </ul>
+  </div>
+);
 
 export default News;
