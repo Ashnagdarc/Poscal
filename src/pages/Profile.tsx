@@ -35,6 +35,13 @@ import { CalendarDaysIcon } from "@/components/ui/calendar-days";
 import { ReceiptIcon } from "@/components/ui/receipt";
 import { UserAvatar } from "@/components/UserAvatar";
 import { AvatarPicker } from "@/components/AvatarPicker";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { usersApi } from "@/lib/api";
 import { getConvexAuthTokenMirror } from "@/lib/authTokenStore";
 import { cn } from "@/lib/utils";
@@ -66,6 +73,7 @@ const Profile = () => {
   const { subscriptionTier, expiresAt: proExpiry, isPaid } = useSubscription();
   const subscriptionExpiry = proExpiry?.toISOString() ?? null;
   const [isSavingAvatar, setIsSavingAvatar] = useState(false);
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const fetchProfile = useCallback(async () => {
@@ -254,7 +262,7 @@ const Profile = () => {
   };
 
   const handleAvatarSelect = async (preset: number | null) => {
-    if (!user || isSavingAvatar) return;
+    if (!user || isSavingAvatar) return false;
 
     setIsSavingAvatar(true);
     try {
@@ -268,6 +276,7 @@ const Profile = () => {
         preset ? "Avatar updated!" : "Back to the auto-selected avatar.",
       );
       await fetchProfile();
+      return true;
     } catch (error) {
       logger.error("Avatar preset error:", error);
       toast.error(
@@ -275,9 +284,15 @@ const Profile = () => {
           ? error.message
           : "Failed to update avatar. Please try again.",
       );
+      return false;
     } finally {
       setIsSavingAvatar(false);
     }
+  };
+
+  /** A pick is final the moment it lands, so the sheet gets out of the way. */
+  const handleAvatarPick = async (preset: number | null) => {
+    if (await handleAvatarSelect(preset)) setAvatarSheetOpen(false);
   };
 
   const handleSave = async () => {
@@ -388,27 +403,24 @@ const Profile = () => {
               />
             </div>
 
-            <div className="mt-6 text-left">
-              <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                {profile?.avatar_preset ?? user?.avatar_preset
-                  ? "Your avatar"
-                  : "Auto-selected avatar — pick one to keep it"}
-              </p>
-              <AvatarPicker
-                value={profile?.avatar_preset ?? user?.avatar_preset ?? null}
-                onSelect={handleAvatarSelect}
-              />
-            </div>
-
             <h2
               id="profile-name"
-              className="mt-4 font-display text-2xl font-bold tracking-tight text-foreground"
+              className="mt-5 font-display text-2xl font-bold tracking-tight text-foreground"
             >
               {profile?.full_name || "Trader"}
             </h2>
             <p className="mt-1 break-all text-sm text-muted-foreground">
               {profile?.email || user?.email}
             </p>
+
+            <button
+              type="button"
+              onClick={() => setAvatarSheetOpen(true)}
+              className="mt-5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border/70 bg-background/60 px-4 text-sm font-semibold text-foreground transition-colors hover:border-brand/60 hover:bg-background active:scale-[0.99]"
+            >
+              <UserIcon className="h-4 w-4" aria-hidden="true" />
+              Change avatar
+            </button>
           </div>
 
           <div className="grid grid-cols-2 border-t border-border/50 bg-background/20">
@@ -714,6 +726,29 @@ const Profile = () => {
           ) : null}
         </section>
       </main>
+
+      <Sheet open={avatarSheetOpen} onOpenChange={setAvatarSheetOpen}>
+        <SheetContent
+          side="bottom"
+          className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden rounded-t-3xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 sm:inset-x-0 sm:bottom-auto sm:top-[max(1.25rem,6dvh)] sm:mx-auto sm:max-h-[calc(100dvh-2.5rem)] sm:w-[min(32rem,calc(100%-2rem))] sm:rounded-2xl sm:border sm:px-6 sm:pb-6 sm:pt-6"
+        >
+          <SheetHeader className="shrink-0 text-left">
+            <SheetTitle className="text-left font-display text-lg font-semibold text-foreground">
+              Choose an avatar
+            </SheetTitle>
+            <SheetDescription className="text-left text-[13px] leading-snug">
+              Tap one and it saves instantly. Twenty originals, no uploads.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-3 pt-1">
+            <AvatarPicker
+              value={profile?.avatar_preset ?? user?.avatar_preset ?? null}
+              pending={isSavingAvatar}
+              onSelect={handleAvatarPick}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };
