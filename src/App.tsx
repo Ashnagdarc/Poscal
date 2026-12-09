@@ -28,6 +28,7 @@ import { OfflineStatusBanner } from "@/components/OfflineStatusBanner";
 import { OfflineSyncManager } from "@/components/OfflineSyncManager";
 
 const Welcome = lazyWithRetry(() => import("./pages/Welcome"));
+const First100 = lazyWithRetry(() => import("./pages/First100"));
 const SignIn = lazyWithRetry(() => import("./pages/SignIn"));
 const SignUp = lazyWithRetry(() => import("./pages/SignUp"));
 const ForgotPassword = lazyWithRetry(() => import("./pages/ForgotPassword"));
@@ -139,6 +140,7 @@ const AppContent = () => {
           <Route path="/" element={<Index />} />
           <Route path="/calculator" element={<Index />} />
           <Route path="/welcome" element={<Welcome />} />
+          <Route path="/first100" element={<First100 />} />
           <Route path="/signin" element={<SignIn />} />
           <Route path="/signup" element={<SignUp />} />
           <Route path="/forgot-password" element={<ForgotPassword />} />

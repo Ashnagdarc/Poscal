@@ -79,6 +79,26 @@ export default defineSchema({
   proBillingAudit: defineTable({
     actor: v.id("users"), action: v.string(), detail: v.string(), createdAtMs: v.number(),
   }).index("by_created", ["createdAtMs"]),
+  // Relaunch promo. The counter row is the only seat allocator, so a hundred
+  // simultaneous claims cannot hand out the same number.
+  promoClaims: defineTable({
+    email: v.string(),
+    seat: v.number(),
+    createdAtMs: v.number(),
+    status: v.union(v.literal("reserved"), v.literal("redeemed")),
+    redeemedUserId: v.optional(v.id("users")),
+    redeemedAtMs: v.optional(v.number()),
+    creditedUntilMs: v.optional(v.number()),
+  })
+    .index("by_email", ["email"])
+    .index("by_seat", ["seat"])
+    .index("by_redeemer", ["redeemedUserId"]),
+  promoCounters: defineTable({
+    key: v.string(),
+    seatsTaken: v.number(),
+    limit: v.number(),
+    updatedAtMs: v.number(),
+  }).index("by_key", ["key"]),
   users: defineTable({
     name: nullableString,
     fullName: nullableString,
