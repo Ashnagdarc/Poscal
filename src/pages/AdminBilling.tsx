@@ -2,11 +2,18 @@ import { useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Button } from "@/components/ui/button";
+import {
+  launchBlocker,
+  liveApprovalBlocker,
+  paymentModeNotice,
+} from "@/lib/proPaymentMode";
 import { toast } from "sonner";
 
 export default function AdminBilling() {
   const overview = useQuery(api.proBilling.adminOverview, {});
   const setEnabled = useMutation(api.proBilling.setEnabled);
+  const approveLivePayments = useMutation(api.proBilling.approveLivePayments);
+  const revokeLivePayments = useMutation(api.proBilling.revokeLivePayments);
   const createCoupon = useMutation(api.proBilling.createCoupon);
   const toggleCoupon = useMutation(api.proBilling.toggleCoupon);
   const migrate = useAction(api.proPayments.migrateLegacyBatch);
@@ -14,6 +21,7 @@ export default function AdminBilling() {
   const [migrationResult, setMigrationResult] = useState("");
   const checkPayment = useAction(api.proPayments.checkPayment);
   const [confirmed, setConfirmed] = useState(false);
+  const [liveConfirmed, setLiveConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
   const [code, setCode] = useState("");
@@ -37,6 +45,8 @@ export default function AdminBilling() {
     }
   };
   if (!overview) return <main className="p-6">Loading billing controls…</main>;
+  const liveBlocker = liveApprovalBlocker(overview.gateway);
+  const betaBlocker = overview.enabled ? null : launchBlocker(overview.gateway);
   return (
     <main className="mx-auto max-w-3xl space-y-6 px-5 py-8">
       <div>
@@ -65,6 +75,9 @@ export default function AdminBilling() {
             launch.
           </p>
         )}
+        {betaBlocker && (
+          <p className="text-sm text-destructive">{betaBlocker}</p>
+        )}
         {!overview.enabled && (
           <label className="flex gap-2 text-sm">
             <input
@@ -78,6 +91,7 @@ export default function AdminBilling() {
         <Button
           disabled={
             busy ||
+            betaBlocker !== null ||
             (!overview.enabled &&
               (!confirmed || !overview.ready || overview.legacyPresent))
           }
@@ -94,6 +108,45 @@ export default function AdminBilling() {
             ? "Switch billing off and reopen beta"
             : "End beta and enable Pro paywall"}
         </Button>
+      </section>
+      <section className="space-y-3 rounded-2xl border border-border p-5">
+        <h2 className="font-semibold">Payment integration</h2>
+        <p className="text-sm">{paymentModeNotice(overview.gateway)}</p>
+        <p className="text-sm text-muted-foreground">
+          An order keeps the integration that took the money, so refunds,
+          disputes and saved-card renewals keep working when this switch moves.
+        </p>
+        {overview.gateway.liveApproved ? (
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => void run(() => revokeLivePayments({}))}
+          >
+            Return checkout to the test integration
+          </Button>
+        ) : (
+          <>
+            <label className="flex gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={liveConfirmed}
+                onChange={(e) => setLiveConfirmed(e.target.checked)}
+              />
+              I understand new Pro orders will charge real cards.
+            </label>
+            <Button
+              disabled={busy || !liveConfirmed || liveBlocker !== null}
+              onClick={() =>
+                void run(() => approveLivePayments({ confirmLive: true }))
+              }
+            >
+              Approve live charges
+            </Button>
+            {liveBlocker && (
+              <p className="text-sm text-destructive">{liveBlocker}</p>
+            )}
+          </>
+        )}
       </section>
       {
         <section className="space-y-3 rounded-2xl border border-border p-5">

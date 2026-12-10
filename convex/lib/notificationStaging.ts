@@ -5,19 +5,17 @@ export const CALENDAR_ALERT_LEAD_MS = 15 * 60 * 1000;
 export const CALENDAR_ALERT_GRACE_MS = 30 * 60 * 1000;
 
 /**
- * How far ahead ingest may schedule calendar pushes.
- * The free FF feed is this-week only; planCalendarAlert still sets scheduledForMs.
- */
-export const CALENDAR_ALERT_HORIZON_MS = 7 * 24 * 60 * 60 * 1000;
-
-/**
- * One worker pass. A full pass schedules another so the rest still go out.
- * Kept small so a backlog cannot occupy the only Convex worker ahead of login.
+ * One delivery pass. A full pass schedules another so the rest still go out.
+ * Bounds how many sends one worker tick claims ahead of interactive traffic.
  */
 export const NOTIFICATION_BATCH_LIMIT = 20;
 
-/** Device rows written per enqueue transaction. The next page continues the rest. */
-export const SUBSCRIBER_ALERT_PAGE_SIZE = 8;
+/**
+ * Device rows written per enqueue transaction. The next page continues the rest.
+ * Sized to keep one transaction's sequential reads well inside Convex's
+ * 1-second user-code budget per mutation.
+ */
+export const SUBSCRIBER_ALERT_PAGE_SIZE = 40;
 
 /** Gap between subscriber pages so interactive queries can run. */
 export const NOTIFICATION_PAGE_DELAY_MS = 5_000;
@@ -61,22 +59,45 @@ export function isWorkerDeliverableChannel(channel?: NotificationChannel): boole
   return channel !== "in_app";
 }
 
-/** Due rows are claimed in time order. Future rows stay pending until their time. */
+/**
+ * Due rows are claimed in time order. Future rows stay pending until their time.
+ * Stuck sends belong to `selectStaleProcessing`, in its own transaction: reading both
+ * ranges here made the claim promise that nothing was queued while it worked, and the
+ * scan prefix could be spent entirely on inbox rows, claiming nothing at all.
+ */
 export function selectClaimBatch<T extends QueueCandidate>(input: {
   pending: T[];
-  processing: T[];
   now: number;
   limit: number;
-  staleAfterMs: number;
 }): { claim: T[] } {
   const due = input.pending
     .filter((row) => isWorkerDeliverableChannel(row.channel) && isDuePending(row, input.now))
     .sort(byCreatedAt);
-  const stale = input.processing
-    .filter((row) => isWorkerDeliverableChannel(row.channel) && isStaleProcessing(row, input.now, input.staleAfterMs))
-    .sort(byCreatedAt);
-  return { claim: [...due, ...stale].slice(0, Math.max(0, input.limit)) };
+  return { claim: due.slice(0, Math.max(0, input.limit)) };
 }
+
+/** Sends whose worker stopped before finishing, oldest first, capped by `limit`. */
+export function selectStaleProcessing<T extends QueueCandidate>(input: {
+  processing: T[];
+  now: number;
+  staleAfterMs: number;
+  limit: number;
+}): T[] {
+  return input.processing
+    .filter(
+      (row) =>
+        isWorkerDeliverableChannel(row.channel) &&
+        isStaleProcessing(row, input.now, input.staleAfterMs),
+    )
+    .sort(byCreatedAt)
+    .slice(0, Math.max(0, input.limit));
+}
+
+/**
+ * Rows read while looking for stuck sends. `processingStartedAtMs` is not indexed, so
+ * this bounds the read rather than the result; an in-flight batch never reaches it.
+ */
+export const STALE_RECLAIM_SCAN_LIMIT = 60;
 
 /** A full batch means more due work may still be waiting, so the worker should run again. */
 export function shouldDrainAnotherBatch(claimedCount: number, limit: number): boolean {
@@ -100,4 +121,22 @@ export function planCalendarAlert(eventScheduledAtMs: number, now: number): Cale
   }
 
   return { action: "send", scheduledForMs: sendAt };
+}
+
+/**
+ * Each release earns one subscriber walk per scheduled time, and only once it is
+ * close enough to matter. Walking the whole week on every ingest re-read every
+ * device for every release, which is what exhausted the plan's database I/O.
+ * A feed correction to `scheduledAtMs` mismatches the claim and earns a new walk.
+ */
+export function shouldAlertRelease(
+  scheduledAtMs: number,
+  alertsQueuedForMs: number | null | undefined,
+  now: number,
+): boolean {
+  if (alertsQueuedForMs === scheduledAtMs) return false;
+  return (
+    scheduledAtMs >= now - CALENDAR_ALERT_GRACE_MS
+    && scheduledAtMs <= now + CALENDAR_ALERT_LEAD_MS
+  );
 }

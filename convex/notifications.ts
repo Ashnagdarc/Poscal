@@ -1,6 +1,12 @@
 import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
-import { NOTIFICATION_PAGE_DELAY_MS, selectClaimBatch, SUBSCRIBER_ALERT_PAGE_SIZE } from "./lib/notificationStaging";
+import {
+  NOTIFICATION_PAGE_DELAY_MS,
+  STALE_RECLAIM_SCAN_LIMIT,
+  selectClaimBatch,
+  selectStaleProcessing,
+  SUBSCRIBER_ALERT_PAGE_SIZE,
+} from "./lib/notificationStaging";
 import { internalMutation, internalQuery, mutation } from "./_generated/server";
 import { v } from "convex/values";
 
@@ -12,30 +18,21 @@ const nullableAnyArg = v.optional(v.union(v.any(), v.null()));
 export const claimPendingBatch = internalMutation({
   args: {
     limit: v.number(),
-    staleAfterMs: v.number(),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
-    // Cap scans so a large backlog cannot blow read limits; claim only needs a batch.
-    const scanCap = Math.max(args.limit * 4, 40);
-    const [pending, processing] = await Promise.all([
-      ctx.db
-        .query("notificationQueue")
-        .withIndex("by_status_scheduled", (q) => q.eq("status", "pending"))
-        .take(scanCap),
-      ctx.db
-        .query("notificationQueue")
-        .withIndex("by_status_scheduled", (q) => q.eq("status", "processing"))
-        .take(scanCap),
-    ]);
+    // scheduledForMs null (send now) sorts ahead of any timestamp in this index, so the
+    // bound reaches immediate rows first and stops at the batch size instead of scanning
+    // a fixed prefix that inbox rows can fill completely.
+    const pending = await ctx.db
+      .query("notificationQueue")
+      .withIndex("by_status_scheduled", (q) =>
+        q.eq("status", "pending").lte("scheduledForMs", now),
+      )
+      .filter((q) => q.neq(q.field("channel"), "in_app"))
+      .take(args.limit);
 
-    const { claim: candidates } = selectClaimBatch({
-      pending,
-      processing,
-      now,
-      limit: args.limit,
-      staleAfterMs: args.staleAfterMs,
-    });
+    const { claim: candidates } = selectClaimBatch({ pending, now, limit: args.limit });
 
     for (const row of candidates) {
       await ctx.db.patch(row._id, {
@@ -53,6 +50,45 @@ export const claimPendingBatch = internalMutation({
       updatedAtMs: now,
       errorMessage: null,
     }));
+  },
+});
+
+/**
+ * Hands back a send whose worker stopped before finalizing it. Kept out of the claim
+ * transaction so it never reads the pending range while a subscriber sweep is writing
+ * into it, which is what made the claim retry.
+ */
+export const reclaimStaleProcessing = internalMutation({
+  args: {
+    staleAfterMs: v.number(),
+    limit: v.number(),
+  },
+  handler: async (ctx, args): Promise<{ reclaimed: number }> => {
+    const now = Date.now();
+    // processingStartedAtMs is not indexed, so this scans a bounded prefix of the
+    // processing range; an in-flight batch is always smaller than that prefix.
+    const processing = await ctx.db
+      .query("notificationQueue")
+      .withIndex("by_status_scheduled", (q) => q.eq("status", "processing"))
+      .take(STALE_RECLAIM_SCAN_LIMIT);
+
+    const stale = selectStaleProcessing({
+      processing,
+      now,
+      staleAfterMs: args.staleAfterMs,
+      limit: args.limit,
+    });
+
+    for (const row of stale) {
+      // attempts is left alone: finalizeNotification owns the retry budget.
+      await ctx.db.patch(row._id, {
+        status: "pending",
+        processingStartedAtMs: null,
+        updatedAtMs: now,
+      });
+    }
+
+    return { reclaimed: stale.length };
   },
 });
 

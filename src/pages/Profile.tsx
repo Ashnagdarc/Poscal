@@ -10,7 +10,6 @@ import {
   Download,
   Upload,
   Trash2,
-  Camera,
   Loader2,
   Pencil,
 } from "lucide-react";
@@ -35,7 +34,15 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CalendarDaysIcon } from "@/components/ui/calendar-days";
 import { ReceiptIcon } from "@/components/ui/receipt";
 import { UserAvatar } from "@/components/UserAvatar";
-import { uploadsApi, usersApi } from "@/lib/api";
+import { AvatarPicker } from "@/components/AvatarPicker";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { usersApi } from "@/lib/api";
 import { getConvexAuthTokenMirror } from "@/lib/authTokenStore";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +51,7 @@ interface Profile {
   email: string | null;
   full_name: string | null;
   avatar_url: string | null;
+  avatar_preset: number | null;
   created_at: string;
 }
 
@@ -64,8 +72,8 @@ const Profile = () => {
   const [isDeletingAccount, setIsDeletingAccount] = useState(false);
   const { subscriptionTier, expiresAt: proExpiry, isPaid } = useSubscription();
   const subscriptionExpiry = proExpiry?.toISOString() ?? null;
-  const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isSavingAvatar, setIsSavingAvatar] = useState(false);
+  const [avatarSheetOpen, setAvatarSheetOpen] = useState(false);
   const csvInputRef = useRef<HTMLInputElement>(null);
 
   const fetchProfile = useCallback(async () => {
@@ -80,6 +88,7 @@ const Profile = () => {
           email: data.email || null,
           full_name: data.full_name || null,
           avatar_url: data.avatar_url || null,
+          avatar_preset: data.avatar_preset ?? null,
           created_at: data.created_at || new Date().toISOString(),
         });
         setFullName(data.full_name || "");
@@ -252,50 +261,38 @@ const Profile = () => {
     }
   };
 
-  const handleAvatarClick = () => {
-    if (isUploadingAvatar) return;
-    fileInputRef.current?.click();
-  };
+  const handleAvatarSelect = async (preset: number | null) => {
+    if (!user || isSavingAvatar) return false;
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file || !user) return;
-
-    if (!file.type.startsWith("image/")) {
-      toast.error("Please select an image file (PNG, JPG, etc.)");
-      return;
-    }
-
-    const maxSize = 2 * 1024 * 1024;
-    if (file.size > maxSize) {
-      const sizeMB = (file.size / 1024 / 1024).toFixed(2);
-      toast.error(
-        `Image is too large (${sizeMB}MB). Please choose an image under 2MB.`,
-      );
-      return;
-    }
-
-    setIsUploadingAvatar(true);
+    setIsSavingAvatar(true);
     try {
-      const resp = await uploadsApi.uploadAvatar(file);
+      await usersApi.setAvatarPreset(preset);
       setProfile((current) =>
-        current ? { ...current, avatar_url: resp.avatar_url } : current,
+        current
+          ? { ...current, avatar_preset: preset, avatar_url: null }
+          : current,
       );
-      toast.success("Avatar updated successfully!");
+      toast.success(
+        preset ? "Avatar updated!" : "Back to the auto-selected avatar.",
+      );
       await fetchProfile();
+      return true;
     } catch (error) {
-      logger.error("Avatar upload error:", error);
+      logger.error("Avatar preset error:", error);
       toast.error(
         error instanceof Error
           ? error.message
-          : "Failed to upload avatar. Please try again.",
+          : "Failed to update avatar. Please try again.",
       );
+      return false;
     } finally {
-      setIsUploadingAvatar(false);
-      if (fileInputRef.current) {
-        fileInputRef.current.value = "";
-      }
+      setIsSavingAvatar(false);
     }
+  };
+
+  /** A pick is final the moment it lands, so the sheet gets out of the way. */
+  const handleAvatarPick = async (preset: number | null) => {
+    if (await handleAvatarSelect(preset)) setAvatarSheetOpen(false);
   };
 
   const handleSave = async () => {
@@ -394,49 +391,36 @@ const Profile = () => {
           className="overflow-hidden rounded-[1.75rem] border border-border/60 bg-secondary/35"
         >
           <div className="px-5 pb-6 pt-7 text-center">
-            <div className="relative mx-auto w-fit">
-              <div className="rounded-full border border-brand/50 p-1.5">
-                {isUploadingAvatar ? (
-                  <div className="flex h-24 w-24 items-center justify-center rounded-full bg-secondary">
-                    <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                  </div>
-                ) : (
-                  <UserAvatar
-                    size="lg"
-                    name={profile?.full_name || user?.full_name}
-                    email={profile?.email || user?.email}
-                    src={profile?.avatar_url || user?.avatar_url}
-                    pro={isPaid}
-                  />
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={handleAvatarClick}
-                disabled={isUploadingAvatar}
-                className="absolute bottom-0 right-0 flex h-9 w-9 items-center justify-center rounded-full border-4 border-secondary bg-brand text-brand-foreground transition-transform hover:scale-105 active:scale-95 disabled:opacity-50"
-                aria-label="Upload profile photo"
-              >
-                <Camera className="h-4 w-4" aria-hidden="true" />
-              </button>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handleAvatarChange}
-                className="hidden"
+            <div className="mx-auto w-fit rounded-full border border-brand/50 p-1.5">
+              <UserAvatar
+                size="lg"
+                name={profile?.full_name || user?.full_name}
+                email={profile?.email || user?.email}
+                src={profile?.avatar_url || user?.avatar_url}
+                preset={profile?.avatar_preset ?? user?.avatar_preset}
+                userId={user?.id}
+                pro={isPaid}
               />
             </div>
 
             <h2
               id="profile-name"
-              className="mt-4 font-display text-2xl font-bold tracking-tight text-foreground"
+              className="mt-5 font-display text-2xl font-bold tracking-tight text-foreground"
             >
               {profile?.full_name || "Trader"}
             </h2>
             <p className="mt-1 break-all text-sm text-muted-foreground">
               {profile?.email || user?.email}
             </p>
+
+            <button
+              type="button"
+              onClick={() => setAvatarSheetOpen(true)}
+              className="mt-5 flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-border/70 bg-background/60 px-4 text-sm font-semibold text-foreground transition-colors hover:border-brand/60 hover:bg-background active:scale-[0.99]"
+            >
+              <UserIcon className="h-4 w-4" aria-hidden="true" />
+              Change avatar
+            </button>
           </div>
 
           <div className="grid grid-cols-2 border-t border-border/50 bg-background/20">
@@ -742,6 +726,29 @@ const Profile = () => {
           ) : null}
         </section>
       </main>
+
+      <Sheet open={avatarSheetOpen} onOpenChange={setAvatarSheetOpen}>
+        <SheetContent
+          side="bottom"
+          className="flex max-h-[92dvh] flex-col gap-0 overflow-hidden rounded-t-3xl px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-5 sm:inset-x-0 sm:bottom-auto sm:top-[max(1.25rem,6dvh)] sm:mx-auto sm:max-h-[calc(100dvh-2.5rem)] sm:w-[min(32rem,calc(100%-2rem))] sm:rounded-2xl sm:border sm:px-6 sm:pb-6 sm:pt-6"
+        >
+          <SheetHeader className="shrink-0 text-left">
+            <SheetTitle className="text-left font-display text-lg font-semibold text-foreground">
+              Choose an avatar
+            </SheetTitle>
+            <SheetDescription className="text-left text-[13px] leading-snug">
+              Tap one and it saves instantly. Twenty originals, no uploads.
+            </SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1 pb-3 pt-1">
+            <AvatarPicker
+              value={profile?.avatar_preset ?? user?.avatar_preset ?? null}
+              pending={isSavingAvatar}
+              onSelect={handleAvatarPick}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };

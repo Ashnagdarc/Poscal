@@ -25,6 +25,69 @@ export const SESSION_ALERT_GRACE_MS = 5 * 60 * 1000;
 /** Evening journal-log nudge hour in the trader's local timezone. */
 export const JOURNAL_LOG_REMINDER_LOCAL_HOUR = 20;
 
+/** alertSweepState key holding the UTC hours that can still hold somebody's evening. */
+export const JOURNAL_REMINDER_GATE_KEY = "journal-reminder-utc-hours";
+
+/**
+ * How long the hour gate may be trusted. A zone crossing daylight saving shifts its
+ * evening by an hour, so a stale gate is rebuilt rather than believed.
+ */
+export const JOURNAL_REMINDER_GATE_TTL_MS = 12 * 60 * 60 * 1000;
+
+export function sessionWalkGateKey(sessionId: TradingSessionAlertId): string {
+  return `session-alert-${sessionId}`;
+}
+
+export function utcHourOf(ms: number): number {
+  return new Date(ms).getUTCHours();
+}
+
+/**
+ * UTC hours of day, within the next 24, in which `timeZone` reads `targetHour`.
+ * One probe per hour covers every hour of day exactly once, which keeps half-hour
+ * offsets and daylight-saving shifts on the same predicate the sweep itself uses.
+ */
+export function dueUtcHoursForZone(
+  nowMs: number,
+  timeZone: string,
+  targetHour: number = JOURNAL_LOG_REMINDER_LOCAL_HOUR,
+): number[] {
+  const hours = new Set<number>();
+  for (let step = 0; step < 24; step += 1) {
+    const probe = nowMs + step * 60 * 60 * 1000;
+    if (isJournalLogReminderHour(probe, timeZone, targetHour).due) {
+      hours.add(utcHourOf(probe));
+    }
+  }
+  return [...hours];
+}
+
+/**
+ * Widen by an hour each way. The gate only decides whether a tick walks, and a tick
+ * that skips cannot be recovered later that day, so a near miss costs one empty walk.
+ */
+export function widenUtcHours(hours: Iterable<number>): number[] {
+  const widened = new Set<number>();
+  for (const hour of hours) {
+    widened.add((hour + 23) % 24);
+    widened.add(hour);
+    widened.add((hour + 1) % 24);
+  }
+  return [...widened];
+}
+
+export function formatUtcHours(hours: Iterable<number>): string {
+  return [...new Set(hours)].sort((left, right) => left - right).join(",");
+}
+
+export function parseUtcHours(value: string | null | undefined): number[] {
+  if (!value) return [];
+  return value
+    .split(",")
+    .map((part) => Number(part.trim()))
+    .filter((hour) => Number.isInteger(hour) && hour >= 0 && hour <= 23);
+}
+
 export function utcDateKey(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }

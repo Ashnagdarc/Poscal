@@ -1,9 +1,10 @@
 import { spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
-const CLOUD = "https://tangible-cricket-414.eu-west-1.convex.cloud";
-const CLOUD_SITE = "https://tangible-cricket-414.eu-west-1.convex.site";
-const DEPLOYMENT = "tangible-cricket-414";
+const CLOUD = "https://decisive-kudu-477.convex.cloud";
+const CLOUD_SITE = "https://decisive-kudu-477.convex.site";
+const DEPLOYMENT = "decisive-kudu-477";
+const PREVIOUS_CLOUD = "https://tangible-cricket-414.eu-west-1.convex.cloud";
 const SELF_HOSTED = "https://convex.poscalfx.com";
 
 const runGuard = (
@@ -56,6 +57,13 @@ describe("Convex deployment target guard", () => {
       "build",
       "production",
     );
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(`Production build must target ${CLOUD}`);
+  });
+
+  it("rejects a production build still pointing at the previous cloud deployment", () => {
+    const result = runGuard({ VITE_CONVEX_URL: PREVIOUS_CLOUD }, "build", "production");
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(`Production build must target ${CLOUD}`);

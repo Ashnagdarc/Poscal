@@ -2,11 +2,14 @@ import { useEffect, useState } from "react";
 import { User } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { resolveMediaUrl } from "@/lib/mediaUrl";
+import { avatarSrcFor, autoAvatarIndex, isAvatarPreset } from "../../shared/avatars";
 
 type UserAvatarProps = {
   name?: string | null;
   email?: string | null;
   src?: string | null;
+  preset?: number | null;
+  userId?: string | null;
   size?: "sm" | "md" | "lg";
   className?: string;
   pro?: boolean;
@@ -44,12 +47,20 @@ export const UserAvatar = ({
   name,
   email,
   src,
+  preset,
+  userId,
   size = "md",
   className,
   pro = false,
 }: UserAvatarProps) => {
   const initials = getInitials(name, email);
-  const imageSrc = resolveMediaUrl(src);
+  // A chosen preset wins over the deterministic pick; uploaded photos win over both.
+  const presetSrc = isAvatarPreset(preset)
+    ? avatarSrcFor(preset)
+    : userId
+      ? avatarSrcFor(autoAvatarIndex(userId))
+      : null;
+  const imageSrc = resolveMediaUrl(src) ?? presetSrc;
   const [imageFailed, setImageFailed] = useState(false);
   const showImage = Boolean(imageSrc) && !imageFailed;
 
@@ -71,7 +82,7 @@ export const UserAvatar = ({
       {showImage ? (
         <img
           src={imageSrc!}
-          alt=""
+          alt="Profile avatar"
           className="h-full w-full object-cover"
           onError={() => setImageFailed(true)}
         />

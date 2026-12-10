@@ -85,6 +85,8 @@ export default defineSchema({
     image: nullableString,
     avatarUrl: nullableString,
     avatarStorageId: v.optional(v.id("_storage")),
+    /** Bundled preset avatar, 1-AVATAR_COUNT. Replaces uploaded profile photos. */
+    avatarPreset: v.optional(v.number()),
     /** Set when generateUploadUrl is called; consumed by saveAvatar (MC-017). */
     pendingAvatarUploadAtMs: nullableNumber,
     email: v.optional(v.string()),
@@ -486,6 +488,8 @@ export default defineSchema({
     /** Official Forex Factory event page. Only linked for current releases. */
     detailUrl: nullableString,
     ingestedAtMs: v.number(),
+    /** The scheduledAtMs the subscriber walk already ran for, so it runs once per release. */
+    alertsQueuedForMs: nullableNumber,
   })
     .index("by_external_id", ["externalId"])
     .index("by_scheduled", ["scheduledAtMs"])
@@ -498,6 +502,11 @@ export default defineSchema({
     lastError: nullableString,
     ingestLeaseUntilMs: v.optional(v.union(v.number(), v.null())),
     ingestLeaseToken: v.optional(v.union(v.string(), v.null())),
+    // Banked only by a pass that wrote the feed, so a failed pass cannot store a
+    // digest that hides the gap it left.
+    lastFeedDigest: v.optional(v.union(v.string(), v.null())),
+    changedFeedPasses: v.optional(v.number()),
+    unchangedFeedPasses: v.optional(v.number()),
     updatedAtMs: v.number(),
   }).index("by_key", ["key"]),
 
@@ -598,6 +607,17 @@ export default defineSchema({
     email: v.string(),
     count: v.number(),
     windowStartMs: v.number(),
+    updatedAtMs: v.number(),
+  }).index("by_key", ["key"]),
+
+  /**
+   * Bookkeeping that lets an alert cron exit on one indexed read instead of walking
+   * every device. Derived state only: deleting a row costs a rebuild, never a reminder.
+   */
+  alertSweepState: defineTable({
+    key: v.string(),
+    valueString: nullableString,
+    valueNumber: nullableNumber,
     updatedAtMs: v.number(),
   }).index("by_key", ["key"]),
 });

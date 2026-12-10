@@ -78,6 +78,9 @@ export default defineConfig(({ mode }) => ({
       },
       injectManifest: {
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        // The 20 preset avatars are chosen on demand: precaching them raised the
+        // install payload from 2.2 MB to 3.2 MB for every visitor.
+        globIgnores: ["avatars/**"],
       },
     }),
   ].filter(Boolean),

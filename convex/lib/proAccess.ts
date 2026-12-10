@@ -7,7 +7,11 @@ import {
   utcMonth,
 } from "../../shared/proPolicy";
 
-export async function getProAccess(
+/**
+ * The two reads that decide a paid label. `getProAccess` additionally walks every
+ * journal and the usage rows, which profile queries do not need.
+ */
+export async function getEntitlementFlags(
   ctx: QueryCtx,
   userId: Id<"users">,
   now = Date.now(),
@@ -25,7 +29,22 @@ export async function getProAccess(
   // the gateway environment. Gateway readiness may stop new charges, but it
   // must never revoke access that was already granted and persisted.
   const paid = (account?.expiresAtMs ?? 0) > now;
-  const pro = !enabled || paid;
+  return {
+    account,
+    enabled,
+    beta: !enabled,
+    paid,
+    pro: !enabled || paid,
+    expiresAtMs: account?.expiresAtMs ?? null,
+  };
+}
+
+export async function getProAccess(
+  ctx: QueryCtx,
+  userId: Id<"users">,
+  now = Date.now(),
+) {
+  const { account, enabled, paid, pro } = await getEntitlementFlags(ctx, userId, now);
   const journals = await getActiveJournals(ctx, userId);
   const active = journals;
   const chosen = active.find((j) => j._id === account?.freeJournalId);

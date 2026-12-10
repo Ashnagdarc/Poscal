@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  CALENDAR_ALERT_HORIZON_MS,
+  CALENDAR_ALERT_GRACE_MS,
   CALENDAR_ALERT_LEAD_MS,
   NOTIFICATION_BATCH_LIMIT,
   SUBSCRIBER_ALERT_PAGE_SIZE,
@@ -9,6 +9,8 @@ import {
   isDuePending,
   planCalendarAlert,
   selectClaimBatch,
+  selectStaleProcessing,
+  shouldAlertRelease,
   shouldDrainAnotherBatch,
   type QueueCandidate,
 } from "../../convex/lib/notificationStaging";
@@ -33,10 +35,8 @@ describe("notification delivery", () => {
 
     const { claim } = selectClaimBatch({
       pending: [future, due],
-      processing: [],
       now,
       limit: 10,
-      staleAfterMs: 60_000,
     });
 
     expect(claim).toEqual([due]);
@@ -59,16 +59,43 @@ describe("notification delivery", () => {
       createdAtMs: 2,
       processingStartedAtMs: now - 1_000,
     });
-
-    const { claim } = selectClaimBatch({
-      pending: [],
-      processing: [fresh, stale],
-      now,
-      limit: 5,
-      staleAfterMs: 5 * 60 * 1000,
+    const inbox = row({
+      status: "processing",
+      channel: "in_app",
+      createdAtMs: 3,
+      processingStartedAtMs: now - 10 * 60 * 1000,
     });
 
-    expect(claim).toEqual([stale]);
+    const reclaimed = selectStaleProcessing({
+      processing: [fresh, stale, inbox],
+      now,
+      staleAfterMs: 5 * 60 * 1000,
+      limit: 5,
+    });
+
+    expect(reclaimed).toEqual([stale]);
+  });
+
+  it("reclaims stuck sends in time order and stops at the limit", () => {
+    const older = row({
+      status: "processing",
+      createdAtMs: 1,
+      processingStartedAtMs: now - 20 * 60 * 1000,
+    });
+    const newer = row({
+      status: "processing",
+      createdAtMs: 2,
+      processingStartedAtMs: now - 10 * 60 * 1000,
+    });
+
+    const reclaimed = selectStaleProcessing({
+      processing: [newer, older],
+      now,
+      staleAfterMs: 5 * 60 * 1000,
+      limit: 1,
+    });
+
+    expect(reclaimed).toEqual([older]);
   });
 
   it("retries a failed device and drops one the push service has forgotten", () => {
@@ -95,10 +122,8 @@ describe("notification delivery", () => {
 
     const { claim } = selectClaimBatch({
       pending: [inbox, push],
-      processing: [],
       now,
       limit: 10,
-      staleAfterMs: 60_000,
     });
 
     expect(claim).toEqual([push]);
@@ -134,12 +159,20 @@ describe("notification delivery", () => {
     expect(SUBSCRIBER_ALERT_PAGE_SIZE).toBeLessThanOrEqual(40);
   });
 
-  it("still schedules alerts for high-impact events later in the week", () => {
+  it("walks subscribers only inside the alert window, not for releases days away", () => {
     const inThreeDays = now + 3 * 24 * 60 * 60 * 1000;
-    expect(inThreeDays).toBeLessThan(now + CALENDAR_ALERT_HORIZON_MS);
-    expect(planCalendarAlert(inThreeDays, now)).toEqual({
-      action: "send",
-      scheduledForMs: inThreeDays - CALENDAR_ALERT_LEAD_MS,
-    });
+    expect(shouldAlertRelease(inThreeDays, null, now)).toBe(false);
+    // Still alertable once it enters the 15-minute lead, and until the grace ends.
+    expect(shouldAlertRelease(now + CALENDAR_ALERT_LEAD_MS, null, now)).toBe(true);
+    expect(shouldAlertRelease(now + CALENDAR_ALERT_LEAD_MS + 1, null, now)).toBe(false);
+    expect(shouldAlertRelease(now - CALENDAR_ALERT_GRACE_MS, null, now)).toBe(true);
+    expect(shouldAlertRelease(now - CALENDAR_ALERT_GRACE_MS - 1, null, now)).toBe(false);
+  });
+
+  it("walks a release once and again only if the feed corrects its time", () => {
+    const eventAt = now + 10 * 60 * 1000;
+    expect(shouldAlertRelease(eventAt, null, now)).toBe(true);
+    expect(shouldAlertRelease(eventAt, eventAt, now)).toBe(false);
+    expect(shouldAlertRelease(eventAt, eventAt - 60 * 60 * 1000, now)).toBe(true);
   });
 });

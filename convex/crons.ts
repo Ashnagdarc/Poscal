@@ -21,18 +21,31 @@ crons.interval(
   { force: true },
 );
 
-// Session opens are on the UTC hour; a 1-minute tick keeps the 5-minute grace window.
+// A release is walked once, inside its 15-minute lead window. A minute tick keeps
+// that lead accurate without re-reading every device for every release in the week.
 crons.interval(
-  "trading session open alerts",
+  "economic calendar release alerts",
   { minutes: 1 },
+  internal.news.enqueueDueCalendarAlerts,
+  {},
+);
+
+// Session opens sit on the UTC hour, so only the first five minutes of hours 0, 8,
+// 13 and 17 can announce one. A tick outside that window read every device for days
+// that were already sent.
+crons.cron(
+  "trading session open alerts",
+  "0-4 0,8,13,17 * * *",
   internal.tradingSessionNotifications.enqueueDueSessionAlert,
   {},
 );
 
-// Journal log reminders are timezone-local (20:00). Scan devices every 15 minutes.
-crons.interval(
+// Reminders are timezone-local and due for one hour a day. The sweep asks an hour gate
+// first, so hours in which nobody's clock reads eight cost one indexed read. A fixed
+// minute keeps the ticks from drifting out of the gate's hour.
+crons.hourly(
   "journal log reminders",
-  { minutes: 15 },
+  { minuteUTC: 7 },
   internal.tradingSessionNotifications.enqueueDueJournalLogReminders,
   {},
 );
