@@ -24,51 +24,52 @@ const Home = () => {
     );
   }
 
-  return (
-    <div className="flex min-h-full flex-col bg-background">
-      <header className="mx-auto flex w-full max-w-2xl items-center justify-between px-6 pb-2 pt-[max(3rem,env(safe-area-inset-top))] md:max-w-3xl">
-        <button
-          onClick={() => navigate(user ? "/profile" : "/signin")}
-          aria-label={user ? "Open profile" : "Sign in"}
-          className="transition active:scale-95"
-        >
-          <UserAvatar
-            size="sm"
-            name={user?.full_name}
-            email={user?.email}
-            src={user?.avatar_url}
-            pro={isPaid}
-            className="rounded-full ring-2 ring-mint/60"
-          />
-        </button>
+  // Rendered inside HomeSummary's light field, so it can't be a <header> under <main>.
+  const chrome = (
+    <div className="mx-auto flex w-full max-w-2xl items-center justify-between px-6 pb-2 md:max-w-3xl">
+      <button
+        onClick={() => navigate(user ? "/profile" : "/signin")}
+        aria-label={user ? "Open profile" : "Sign in"}
+        className="transition active:scale-95"
+      >
+        <UserAvatar
+          size="sm"
+          name={user?.full_name}
+          email={user?.email}
+          src={user?.avatar_url}
+          pro={isPaid}
+          className="rounded-full ring-2 ring-mint/60"
+        />
+      </button>
 
-        <div className="flex items-center gap-2.5">
+      <div className="flex items-center gap-2.5">
+        <button
+          onClick={() => navigate("/calendar")}
+          aria-label="Open the economic calendar"
+          className={chromeButtonClassName}
+        >
+          <CalendarDays className="h-[18px] w-[18px]" />
+        </button>
+        {user ? (
           <button
-            onClick={() => navigate("/calendar")}
-            aria-label="Open the economic calendar"
+            onClick={() => navigate("/notifications")}
+            aria-label="Open notifications"
             className={chromeButtonClassName}
           >
-            <CalendarDays className="h-[18px] w-[18px]" />
+            <Bell className="h-[18px] w-[18px]" />
           </button>
-          {user ? (
-            <button
-              onClick={() => navigate("/notifications")}
-              aria-label="Open notifications"
-              className={chromeButtonClassName}
-            >
-              <Bell className="h-[18px] w-[18px]" />
-            </button>
-          ) : null}
-        </div>
-      </header>
-
-      <main
-        id="main-content"
-        className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-6 md:max-w-3xl"
-      >
-        <HomeSummary />
-      </main>
+        ) : null}
+      </div>
     </div>
+  );
+
+  return (
+    <main
+      id="main-content"
+      className="flex min-h-full flex-1 flex-col bg-ink-surface"
+    >
+      <HomeSummary chrome={chrome} />
+    </main>
   );
 };
 

@@ -124,23 +124,36 @@ Both restyled, neither re-routed.
 The summary from reference screen 1 is Home's whole content; the calculator keeps its
 own page and its result-first hero.
 
-Home is the reference's two tones: the light field carries the chrome, greeting and
-trend, and a full-bleed ink block below carries the shortcut tiles.
+Home is the reference's two tones: a light field that fades into a mint wash and closes
+with large bottom corners, sitting on an ink page that carries the shortcut tiles.
 
 - Chrome is the reference's, not `PageHeader`: avatar at the left, calendar and bell
   circles at the right, no title text — the greeting is the page's `h1`. The bell only
-  appears when signed in, because `/notifications` is protected.
-
+  appears when signed in, because `/notifications` is protected. It reaches
+  `HomeSummary` as a `chrome` prop so the field can wrap it; a `<header>` may not sit
+  inside the page's `<main>`.
 - Greeting, avatar and sign-in buttons. First name uses the idiom already at
   `src/components/ProCheckout.tsx:162` (`full_name` split, trimmed, capped).
-- `GhostBarChart` of the last six months of net P&L.
-- Current-month net profit plus the delta against last month.
-- Monthly goal bar.
-- Two `MetricCard`s on the ink block (`tone="ink"`): Position size (routes to
+- `GhostBarChart` of six fixed monthly windows, newest at the right. Month labels live
+  **inside** the capsules (light ink on the filled bar, dark ink elsewhere) rather than in
+  a row underneath, and a month with no P&L keeps a short outline-only stub so the series
+  still reads as six columns. The zero rule is hidden when nothing is negative.
+- Current-month net profit plus the delta against last month, baseline-aligned on the
+  same row.
+- Monthly goal bar. **Not built:** no field on `tradingAccounts` and no
+  `journalCalendar.getMonthlySeries` on the deployed backend, so the block has no data
+  source. Deferred with the step 7 backend work rather than filled with invented numbers.
+- Two `MetricCard`s on the ink page (`tone="ink"`): Position size (routes to
   `/calculator`) and Journal (routes to `/journal` with a live trade count, falling
-  back to an action label whenever the window has profit but no count to show).
+  back to an action label whenever the window has profit but no count to show). On ink
+  the tile carries a bare `ArrowUpRight` instead of the filled `ArrowChip`, and the value
+  drops to the bottom of the tile. "Last 6 months" stays under the count even though the
+  reference omits it — without it the number reads as lifetime.
 - States with no numbers: signed out, no account yet, and no closed trades each show
   one quiet prompt card instead of a chart of zeros.
+- The reference's dark bottom nav was left alone: `BottomNav` is shared by every route and
+  the agreed information architecture stays Home / Calculate / Calendar / Journal /
+  Settings, not the mockup's Home / Size / Journal / Stats / Calendar.
 - The calculator itself is restyled onto `HeroCard`, `PillGroup` and `MetricCard`. Its
   behaviour — state model, pips and price modes, broker profile resolution, numpad,
   currency grid, stop-loss sheets — is untouched.

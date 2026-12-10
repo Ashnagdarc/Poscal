@@ -6,9 +6,14 @@ export type GhostBarDatum = {
   value: number;
 };
 
+/** Tall enough that a month with no P&L can still hold its label inside it. */
+const MIN_BAR_PX = 44;
+
 /**
- * Monthly P&L as outlined hatched bars, with only the newest period filled.
- * The zero line moves so negative months hang below it instead of being clipped.
+ * Monthly P&L as outlined hatched capsules, the newest period solid ink with a mint
+ * cap. Bars grow from the zero line, which moves so negative months hang below it
+ * instead of being clipped, and every period keeps a capsule so the series reads as
+ * six months whether or not all six traded.
  */
 export function GhostBarChart({
   data,
@@ -41,64 +46,72 @@ export function GhostBarChart({
         <div
           aria-hidden
           className="absolute inset-x-0 h-px bg-border"
-          style={{ top: `${gainArea}%` }}
+          style={{ top: `${gainArea}%`, opacity: maxLoss > 0 ? 1 : 0 }}
         />
         <div className="flex h-full items-stretch gap-2">
           {data.map((datum, index) => {
             const isCurrent = index === currentIndex;
             const negative = datum.value < 0;
             const magnitude = negative ? -datum.value : datum.value;
+            const filled = isCurrent && magnitude > 0;
             const share = negative
               ? (magnitude / (maxLoss || 1)) * (100 - gainArea)
               : (magnitude / (maxGain || 1)) * gainArea;
 
             return (
               <div key={datum.label} className="relative flex-1">
-                {magnitude > 0 ? (
-                  <div
-                    aria-hidden
+                <div
+                  aria-hidden
+                  className={cn(
+                    "absolute inset-x-0 overflow-hidden rounded-[0.9rem]",
+                    filled
+                      ? "bg-ink-surface"
+                      : magnitude > 0
+                        ? "border border-foreground/25"
+                        : "border border-border",
+                  )}
+                  style={
+                    negative
+                      ? {
+                          top: `${gainArea}%`,
+                          height: `${share}%`,
+                          minHeight: MIN_BAR_PX,
+                        }
+                      : {
+                          bottom: `${100 - gainArea}%`,
+                          height: `${share}%`,
+                          minHeight: MIN_BAR_PX,
+                        }
+                  }
+                >
+                  {magnitude > 0 && !filled ? <HatchFill /> : null}
+                  {filled ? (
+                    <span
+                      aria-hidden
+                      className={cn(
+                        "absolute inset-x-0 h-[24%] min-h-2 bg-mint",
+                        negative ? "bottom-0 rounded-b-[0.9rem]" : "top-0 rounded-t-[0.9rem]",
+                      )}
+                    />
+                  ) : null}
+                  <span
                     className={cn(
-                      "absolute inset-x-0 overflow-hidden",
-                      negative ? "rounded-b-md" : "rounded-t-md",
-                      isCurrent
-                        ? "bg-ink-surface"
-                        : "border border-foreground/25",
+                      "absolute inset-x-0 text-center text-[11px] font-medium",
+                      negative ? "top-1.5" : "bottom-1.5",
+                      filled
+                        ? "text-ink-surface-foreground"
+                        : magnitude > 0
+                          ? "text-foreground"
+                          : "text-muted-foreground",
                     )}
-                    style={{
-                      top: negative ? `${gainArea}%` : `${gainArea - share}%`,
-                      height: `${share}%`,
-                    }}
                   >
-                    {!isCurrent ? <HatchFill /> : null}
-                    {isCurrent ? (
-                      <span
-                        aria-hidden
-                        className={cn(
-                          "absolute inset-x-0 h-[24%] min-h-2 bg-mint",
-                          negative ? "bottom-0 rounded-b-md" : "top-0 rounded-t-md",
-                        )}
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
+                    {datum.label}
+                  </span>
+                </div>
               </div>
             );
           })}
         </div>
-      </div>
-
-      <div aria-hidden className="mt-2 flex gap-2">
-        {data.map((datum, index) => (
-          <span
-            key={datum.label}
-            className={cn(
-              "flex-1 text-center text-[11px] font-medium",
-              index === currentIndex ? "text-foreground" : "text-muted-foreground",
-            )}
-          >
-            {datum.label}
-          </span>
-        ))}
       </div>
     </div>
   );

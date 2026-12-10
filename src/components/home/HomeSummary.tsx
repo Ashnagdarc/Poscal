@@ -1,6 +1,6 @@
 import { useMemo, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { CalendarPlus, Compass, Fingerprint } from "lucide-react";
+import { ArrowUpRight, CalendarPlus, Compass, Fingerprint } from "lucide-react";
 
 import { GhostBarChart } from "@/components/poscal/ghost-bar-chart";
 import { MetricCard } from "@/components/ui/metric-card";
@@ -14,6 +14,15 @@ import { detectBrowserTimeZone } from "@/lib/timezones";
 
 const headingClassName =
   "font-display text-[32px] font-bold leading-[1.12] tracking-[-0.025em] text-foreground";
+
+/**
+ * The reference's light field: lavender-grey at the top, a mint wash where it meets the
+ * ink page, closed off by corners wide enough to read as a card rather than a band.
+ * Tailwind v3 cannot apply an opacity modifier to an `hsl(var(--x))` colour, so the wash
+ * is an arbitrary gradient value.
+ */
+const fieldClassName =
+  "rounded-b-[2.75rem] bg-[linear-gradient(180deg,hsl(var(--background))_0%,hsl(var(--background))_42%,hsl(var(--mint-soft))_100%)] pb-7 pt-[max(3rem,env(safe-area-inset-top))]";
 
 const cardClassName =
   "flex items-center gap-3 rounded-[1.75rem] bg-card px-5 py-5 text-left shadow-soft transition active:scale-[0.99]";
@@ -44,12 +53,12 @@ function PromptCard({
 }
 
 /**
- * Home, in the reference's two tones: the field carries the greeting and the
- * six-month trend, the ink block underneath carries the shortcuts. The
- * monthly-goal bar that also lives in the ink block is absent until the goal
- * field exists on the backend.
+ * Home, in the reference's two tones: a light field card that fades to mint and ends in
+ * rounded corners, then the ink page underneath carrying the shortcuts. The
+ * monthly-goal bar that also lives in the ink block is absent until the goal field
+ * exists on the backend.
  */
-export function HomeSummary() {
+export function HomeSummary({ chrome = null }: { chrome?: ReactNode }) {
   const { user } = useAuth();
   const { activeJournalId, isLoading: journalsLoading, needsOnboarding } = useJournal();
   const { currency } = useCurrency();
@@ -124,20 +133,20 @@ export function HomeSummary() {
           formatValue={(value) => formatJournalMoney(value, currency.symbol)}
         />
 
-        <div className="mt-5 flex items-end justify-between gap-3">
-          <div className="min-w-0">
-            <p className="text-[13px] text-muted-foreground">
-              {current?.label} &middot; Net profit
-            </p>
-            <p className="mt-1 font-display text-[32px] font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground">
+        <div className="mt-5">
+          <p className="text-[13px] text-muted-foreground">
+            {current?.label} &middot; Net profit
+          </p>
+          <div className="mt-1 flex items-baseline justify-between gap-3">
+            <p className="font-display text-[32px] font-bold leading-none tracking-[-0.025em] tabular-nums text-foreground">
               {formatJournalMoney(current?.netPnl ?? 0, currency.symbol)}
             </p>
+            {previous && monthDelta !== 0 ? (
+              <p className="shrink-0 text-[12px] text-muted-foreground tabular-nums">
+                {formatJournalMoney(monthDelta, currency.symbol)} vs {previous.label}
+              </p>
+            ) : null}
           </div>
-          {previous && monthDelta !== 0 ? (
-            <p className="shrink-0 pb-1 text-[12px] text-muted-foreground tabular-nums">
-              {formatJournalMoney(monthDelta, currency.symbol)} vs {previous.label}
-            </p>
-          ) : null}
         </div>
       </>
     );
@@ -148,17 +157,27 @@ export function HomeSummary() {
   const showTradeCount = !isGuest && !summaryLoading && closedInWindow > 0;
 
   return (
-    <section className="flex flex-1 flex-col">
-      <h1 className={headingClassName}>{headline}</h1>
+    <>
+      <div className={fieldClassName}>
+        {chrome}
+        <div className="mx-auto w-full max-w-2xl px-6 md:max-w-3xl">
+          <h1 className={headingClassName}>{headline}</h1>
 
-      <div className="mt-6">{lightBody}</div>
+          <div className="mt-6">{lightBody}</div>
+        </div>
+      </div>
 
-      <div className="mt-8 -mx-6 flex flex-1 flex-col bg-ink-surface px-6 pb-8 pt-7">
+      <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-6 pb-8 pt-6 md:max-w-3xl">
         <div className="grid grid-cols-2 gap-3">
           <MetricCard
             tone="ink"
             label="Position size"
-            value={<span className="text-[17px] font-bold text-mint">Calculate</span>}
+            value={
+              <span className="inline-flex items-center gap-1 text-[17px] font-bold text-mint">
+                Calculate
+                <ArrowUpRight aria-hidden className="h-4 w-4" strokeWidth={2.4} />
+              </span>
+            }
             to="/calculator"
           />
           <MetricCard
@@ -180,6 +199,6 @@ export function HomeSummary() {
           />
         </div>
       </div>
-    </section>
+    </>
   );
 }
