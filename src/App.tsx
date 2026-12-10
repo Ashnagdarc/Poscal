@@ -62,6 +62,9 @@ const PWAInstallPrompt = lazyWithRetry(() =>
 const PushEnablePrompt = lazyWithRetry(() =>
   import("./components/PushEnablePrompt").then((m) => ({ default: m.PushEnablePrompt })),
 );
+const First100Prompt = lazyWithRetry(() =>
+  import("./components/First100Prompt").then((m) => ({ default: m.First100Prompt })),
+);
 
 const queryClient = new QueryClient();
 
@@ -123,6 +126,7 @@ const AppContent = () => {
         <AppUpdateModal />
         <PWAInstallPrompt />
         <PushEnablePrompt />
+        <First100Prompt />
       </Suspense>
       <div
         ref={scrollRef}
