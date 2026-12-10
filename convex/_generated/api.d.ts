@@ -17,6 +17,7 @@ import type * as authSettings from "../authSettings.js";
 import type * as brevoContacts from "../brevoContacts.js";
 import type * as calculatorHistory from "../calculatorHistory.js";
 import type * as crons from "../crons.js";
+import type * as first100 from "../first100.js";
 import type * as http from "../http.js";
 import type * as journalCalendar from "../journalCalendar.js";
 import type * as journalTradeFacts from "../journalTradeFacts.js";
@@ -77,6 +78,7 @@ declare const fullApi: ApiFromModules<{
   brevoContacts: typeof brevoContacts;
   calculatorHistory: typeof calculatorHistory;
   crons: typeof crons;
+  first100: typeof first100;
   http: typeof http;
   journalCalendar: typeof journalCalendar;
   journalTradeFacts: typeof journalTradeFacts;
