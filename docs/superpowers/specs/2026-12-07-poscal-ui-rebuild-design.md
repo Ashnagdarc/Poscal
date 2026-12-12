@@ -136,23 +136,29 @@ with large bottom corners, sitting on an ink page that carries the shortcut tile
   `src/components/ProCheckout.tsx:162` (`full_name` split, trimmed, capped).
 - `GhostBarChart` of six fixed monthly windows, newest at the right. Month labels live
   **inside** the capsules (light ink on the filled bar, dark ink elsewhere) rather than in
-  a row underneath, and a month with no P&L keeps a short outline-only stub so the series
-  still reads as six columns. The zero rule is hidden when nothing is negative.
+  a row underneath, and a month with no P&L keeps a short stub so the series still reads as
+  six columns. The newest capsule is always solid ink so the current month is findable even
+  when nothing has closed; the mint cap only appears once that month has a value. The zero
+  rule is hidden when nothing is negative.
 - Current-month net profit plus the delta against last month, baseline-aligned on the
   same row.
-- Monthly goal bar. **Not built:** no field on `tradingAccounts` and no
-  `journalCalendar.getMonthlySeries` on the deployed backend, so the block has no data
-  source. Deferred with the step 7 backend work rather than filled with invented numbers.
+- Monthly goal bar on the ink page: mint fill, a knob on the boundary, the remainder left
+  striped, then the goal amount and what is still owed. Tapping it opens an inline editor.
+  **The goal lives on the device** (`localStorage.monthlyGoalAmount`), like
+  `preferredTimezone`, because no deployed backend field exists for it. Syncing it means
+  adding `monthlyGoalAmount` to `profiles`, accepting it in
+  `profiles.updateViewerPreferences`, and shipping a Convex deploy — out of scope here.
+  Until then a goal set on one device is invisible on another.
 - Two `MetricCard`s on the ink page (`tone="ink"`): Position size (routes to
   `/calculator`) and Journal (routes to `/journal` with a live trade count, falling
   back to an action label whenever the window has profit but no count to show). On ink
   the tile carries a bare `ArrowUpRight` instead of the filled `ArrowChip`, and the value
-  drops to the bottom of the tile. "Last 6 months" stays under the count even though the
-  reference omits it — without it the number reads as lifetime.
+  drops to the bottom of the tile. The reference shows no window label under the count, so
+  none is drawn.
 - States with no numbers: signed out, no account yet, and no closed trades each show
   one quiet prompt card instead of a chart of zeros.
-- The reference's dark bottom nav was left alone: `BottomNav` is shared by every route and
-  the agreed information architecture stays Home / Calculate / Calendar / Journal /
+- The bottom nav follows the page under it: ink on Home, whose whole page is ink, light
+  everywhere else. Its tabs stay the agreed Home / Calculate / Calendar / Journal /
   Settings, not the mockup's Home / Size / Journal / Stats / Calendar.
 - The calculator itself is restyled onto `HeroCard`, `PillGroup` and `MetricCard`. Its
   behaviour — state model, pips and price modes, broker profile resolution, numpad,

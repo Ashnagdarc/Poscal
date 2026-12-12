@@ -7,6 +7,7 @@ import { FileStackIcon } from "@/components/ui/file-stack";
 import { HouseIcon } from "@/components/ui/house";
 import { SettingsIcon } from "@/components/ui/settings";
 import { useAuth } from "@/contexts/AuthContext";
+import { cn } from "@/lib/utils";
 
 interface AnimatedIconHandle {
   startAnimation: () => void;
@@ -139,9 +140,17 @@ export const BottomNav = ({ persistent = false }: BottomNavProps) => {
     navigate(path);
   };
 
+  // Home is the one ink page, so its nav has to disappear into the page behind it.
+  const ink = location.pathname === "/";
+
   return (
     <nav
-      className="z-40 shrink-0 bg-background/95 px-3 pt-1.5 backdrop-blur-xl supports-[backdrop-filter]:bg-background/85 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]"
+      className={cn(
+        "z-40 shrink-0 px-3 pt-1.5 backdrop-blur-xl pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)]",
+        ink
+          ? "bg-ink-surface/95 supports-[backdrop-filter]:bg-ink-surface/85"
+          : "bg-background/95 supports-[backdrop-filter]:bg-background/85",
+      )}
       role="navigation"
       aria-label="Main navigation"
     >
@@ -156,6 +165,7 @@ export const BottomNav = ({ persistent = false }: BottomNavProps) => {
               item={item}
               isActive={isActive}
               locked={locked}
+              ink={ink}
               onNavigate={handleNav}
             />
           );
@@ -169,11 +179,13 @@ function BottomNavItem({
   item,
   isActive,
   locked,
+  ink,
   onNavigate,
 }: {
   item: NavItem;
   isActive: boolean;
   locked: boolean;
+  ink: boolean;
   onNavigate: (path: string) => void;
 }) {
   const iconRef = useRef<AnimatedIconHandle>(null);
@@ -192,13 +204,21 @@ function BottomNavItem({
         whileTap={{ scale: 0.96 }}
         aria-label={locked ? `${item.label} (sign in required)` : item.label}
         aria-current={isActive ? "page" : undefined}
-        className={`relative z-10 flex h-11 w-full flex-col items-center justify-center gap-1 rounded-full px-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${
+        className={cn(
+          "relative z-10 flex h-11 w-full flex-col items-center justify-center gap-1 rounded-full px-1 transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+          ink ? "focus-visible:ring-offset-ink-surface" : "focus-visible:ring-offset-background",
           isActive
-            ? "bg-mint/25 text-mint-foreground"
+            ? ink
+              ? "bg-mint/20 text-mint"
+              : "bg-mint/25 text-mint-foreground"
             : locked
-              ? "text-muted-foreground/50"
-              : "text-muted-foreground hover:text-foreground"
-        }`}
+              ? ink
+                ? "text-ink-surface-foreground/30"
+                : "text-muted-foreground/50"
+              : ink
+                ? "text-ink-surface-foreground/55 hover:text-ink-surface-foreground"
+                : "text-muted-foreground hover:text-foreground",
+        )}
       >
         {item.renderIcon(iconRef)}
         <span className="max-w-full truncate whitespace-nowrap text-[11px] font-semibold leading-none">

@@ -10,8 +10,9 @@ export type GhostBarDatum = {
 const MIN_BAR_PX = 44;
 
 /**
- * Monthly P&L as outlined hatched capsules, the newest period solid ink with a mint
- * cap. Bars grow from the zero line, which moves so negative months hang below it
+ * Monthly P&L as outlined hatched capsules. The newest period is always solid ink so the
+ * eye lands on the current month, and it grows a mint cap only when that month actually
+ * traded. Bars grow from the zero line, which moves so negative months hang below it
  * instead of being clipped, and every period keeps a capsule so the series reads as
  * six months whether or not all six traded.
  */
@@ -53,7 +54,7 @@ export function GhostBarChart({
             const isCurrent = index === currentIndex;
             const negative = datum.value < 0;
             const magnitude = negative ? -datum.value : datum.value;
-            const filled = isCurrent && magnitude > 0;
+            const filled = isCurrent;
             const share = negative
               ? (magnitude / (maxLoss || 1)) * (100 - gainArea)
               : (magnitude / (maxGain || 1)) * gainArea;
@@ -85,7 +86,7 @@ export function GhostBarChart({
                   }
                 >
                   {magnitude > 0 && !filled ? <HatchFill /> : null}
-                  {filled ? (
+                  {filled && magnitude > 0 ? (
                     <span
                       aria-hidden
                       className={cn(

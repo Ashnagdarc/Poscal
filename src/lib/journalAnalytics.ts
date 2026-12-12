@@ -670,7 +670,16 @@ export const formatJournalMoney = (value: number | null | undefined, symbol = "$
   }
 
   const prefix = value > 0 ? "+" : value < 0 ? "-" : "";
-  return `${prefix}${symbol}${Math.abs(value).toLocaleString("en-US", {
+  return `${prefix}${formatJournalAmount(value, symbol)}`;
+};
+
+/** A target or a balance rather than a result, so it carries no leading sign. */
+export const formatJournalAmount = (value: number | null | undefined, symbol = "$") => {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return "—";
+  }
+
+  return `${symbol}${Math.abs(value).toLocaleString("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;

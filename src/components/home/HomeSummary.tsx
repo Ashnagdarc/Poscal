@@ -1,15 +1,16 @@
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
-import { ArrowUpRight, CalendarPlus, Compass, Fingerprint } from "lucide-react";
+import { ArrowUpRight, CalendarPlus, Compass, Fingerprint, Target } from "lucide-react";
 
 import { GhostBarChart } from "@/components/poscal/ghost-bar-chart";
+import { HatchFill } from "@/components/poscal/hatch-fill";
 import { MetricCard } from "@/components/ui/metric-card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAuth } from "@/contexts/AuthContext";
 import { useCurrency } from "@/contexts/CurrencyContext";
 import { useJournal } from "@/contexts/JournalContext";
 import { useJournalMonthlySeries } from "@/hooks/queries/use-journal-monthly-series";
-import { formatJournalMoney } from "@/lib/journalAnalytics";
+import { formatJournalAmount, formatJournalMoney } from "@/lib/journalAnalytics";
 import { detectBrowserTimeZone } from "@/lib/timezones";
 
 const headingClassName =
@@ -52,11 +53,146 @@ function PromptCard({
   );
 }
 
+const GOAL_STORAGE_KEY = "monthlyGoalAmount";
+
+const readStoredGoal = (): number | null => {
+  const stored = Number(localStorage.getItem(GOAL_STORAGE_KEY));
+  return Number.isFinite(stored) && stored > 0 ? stored : null;
+};
+
+const inkLabelClassName = "text-[15px] font-medium text-ink-surface-foreground/75";
+
+/**
+ * The reference's goal bar: a mint fill, a knob sitting on the boundary, and the
+ * unfilled remainder left as stripes. The goal is a personal target, so it lives on the
+ * device like `preferredTimezone` does until a profile field exists to carry it.
+ */
+function MonthlyGoal({
+  achieved,
+  goal,
+  symbol,
+  onEdit,
+}: {
+  achieved: number;
+  goal: number;
+  symbol: string;
+  onEdit: () => void;
+}) {
+  const ratio = Math.max(0, Math.min(1, achieved / goal));
+  const percent = Math.round(ratio * 100);
+  const remaining = goal - achieved;
+
+  return (
+    <button
+      type="button"
+      onClick={onEdit}
+      className="block w-full text-left transition active:opacity-80"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <p className={inkLabelClassName}>Monthly goal</p>
+        <p className={`${inkLabelClassName} tabular-nums`}>{percent}%</p>
+      </div>
+
+      <div
+        role="progressbar"
+        aria-label="Monthly goal progress"
+        aria-valuenow={percent}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="relative mt-3.5 h-4 rounded-full bg-ink-surface-foreground/10"
+      >
+        <HatchFill
+          colorVar="--ink-surface-foreground"
+          opacity={0.16}
+          gap={9}
+          thickness={2}
+          className="rounded-full"
+        />
+        <div
+          className="absolute inset-y-0 left-0 rounded-full bg-mint"
+          style={{ width: `${ratio * 100}%` }}
+        />
+        <span
+          aria-hidden
+          className="absolute top-1/2 h-9 w-9 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-surface ring-2 ring-mint/70"
+          style={{ left: `${ratio * 100}%` }}
+        >
+          <span className="absolute left-1/2 top-1/2 h-1.5 w-1.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-ink-surface-foreground" />
+        </span>
+      </div>
+
+      <div className="mt-4 flex items-baseline justify-between gap-3">
+        <p className="font-display text-[28px] font-bold leading-none tracking-[-0.02em] tabular-nums text-ink-surface-foreground">
+          {formatJournalAmount(goal, symbol)}
+        </p>
+        <p className="text-[13px] tabular-nums text-ink-surface-foreground/65">
+          {remaining > 0
+            ? `${formatJournalAmount(remaining, symbol)} remaining`
+            : "Goal reached"}
+        </p>
+      </div>
+    </button>
+  );
+}
+
+function GoalEditor({
+  initial,
+  symbol,
+  onCancel,
+  onSave,
+}: {
+  initial: number | null;
+  symbol: string;
+  onCancel: () => void;
+  onSave: (goal: number | null) => void;
+}) {
+  const [draft, setDraft] = useState(initial ? String(initial) : "");
+  const parsed = Number(draft.trim());
+  const valid = draft.trim() === "" || (Number.isFinite(parsed) && parsed > 0);
+
+  return (
+    <div>
+      <label className={inkLabelClassName} htmlFor="monthly-goal-input">
+        Monthly goal ({symbol})
+      </label>
+      <div className="mt-3 flex items-center gap-2">
+        <input
+          id="monthly-goal-input"
+          autoFocus
+          inputMode="decimal"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          placeholder="2000"
+          className="h-12 w-full min-w-0 rounded-2xl bg-ink-surface-foreground/10 px-4 text-[17px] tabular-nums text-ink-surface-foreground outline-none ring-1 ring-inset ring-ink-surface-foreground/15 focus:ring-2 focus:ring-mint"
+        />
+        <button
+          type="button"
+          disabled={!valid}
+          onClick={() => onSave(valid && draft.trim() !== "" ? parsed : null)}
+          className="h-12 shrink-0 rounded-2xl bg-mint px-5 text-[15px] font-semibold text-mint-foreground transition active:scale-95 disabled:opacity-40"
+        >
+          Save
+        </button>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-12 shrink-0 rounded-2xl px-3 text-[15px] font-medium text-ink-surface-foreground/70"
+        >
+          Cancel
+        </button>
+      </div>
+      {!valid ? (
+        <p className="mt-2 text-[12px] text-ink-surface-foreground/60">
+          Enter a number above zero, or leave it empty to clear the goal.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 /**
  * Home, in the reference's two tones: a light field card that fades to mint and ends in
- * rounded corners, then the ink page underneath carrying the shortcuts. The
- * monthly-goal bar that also lives in the ink block is absent until the goal field
- * exists on the backend.
+ * rounded corners, then the ink page underneath carrying the goal and the shortcuts.
  */
 export function HomeSummary({ chrome = null }: { chrome?: ReactNode }) {
   const { user } = useAuth();
@@ -67,6 +203,15 @@ export function HomeSummary({ chrome = null }: { chrome?: ReactNode }) {
     [],
   );
   const { months, isLoading } = useJournalMonthlySeries({ timeZone });
+  const [goal, setGoal] = useState<number | null>(readStoredGoal);
+  const [editingGoal, setEditingGoal] = useState(false);
+
+  const saveGoal = (next: number | null) => {
+    setGoal(next);
+    setEditingGoal(false);
+    if (next === null) localStorage.removeItem(GOAL_STORAGE_KEY);
+    else localStorage.setItem(GOAL_STORAGE_KEY, String(next));
+  };
 
   const firstName = user?.full_name?.trim().split(/\s+/)[0]?.slice(0, 32);
   const current = months[months.length - 1];
@@ -168,7 +313,43 @@ export function HomeSummary({ chrome = null }: { chrome?: ReactNode }) {
       </div>
 
       <div className="mx-auto flex w-full max-w-2xl flex-1 flex-col px-6 pb-8 pt-6 md:max-w-3xl">
-        <div className="grid grid-cols-2 gap-3">
+        {!isGuest && !summaryLoading ? (
+          editingGoal ? (
+            <GoalEditor
+              initial={goal}
+              symbol={currency.symbol}
+              onCancel={() => setEditingGoal(false)}
+              onSave={saveGoal}
+            />
+          ) : goal ? (
+            <MonthlyGoal
+              achieved={current?.netPnl ?? 0}
+              goal={goal}
+              symbol={currency.symbol}
+              onEdit={() => setEditingGoal(true)}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => setEditingGoal(true)}
+              className="flex w-full items-center gap-3 rounded-[1.75rem] bg-ink-surface-foreground/[0.07] px-5 py-4 text-left ring-1 ring-inset ring-ink-surface-foreground/10 transition active:scale-[0.99]"
+            >
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mint text-mint-foreground">
+                <Target className="h-4 w-4" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-[15px] font-semibold text-ink-surface-foreground">
+                  Set a monthly goal
+                </span>
+                <span className="mt-0.5 block text-[13px] text-ink-surface-foreground/60">
+                  Track this month against a profit target.
+                </span>
+              </span>
+            </button>
+          )
+        ) : null}
+
+        <div className="mt-5 grid grid-cols-2 gap-3">
           <MetricCard
             tone="ink"
             label="Position size"
@@ -194,7 +375,6 @@ export function HomeSummary({ chrome = null }: { chrome?: ReactNode }) {
                 </span>
               )
             }
-            hint={showTradeCount ? "Last 6 months" : undefined}
             to={isGuest ? "/welcome" : "/journal"}
           />
         </div>

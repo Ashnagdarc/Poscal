@@ -67,6 +67,15 @@ describe("GhostBarChart", () => {
     expect(bars[2].className).toContain("bg-ink-surface");
   });
 
+  it("marks the newest period even when it has nothing closed", () => {
+    const { container } = render(
+      <GhostBarChart data={[{ label: "Nov", value: 100 }, { label: "Dec", value: 0 }]} />,
+    );
+    const bars = container.querySelectorAll(".relative.flex-1 > div");
+    expect(bars[1].className).toContain("bg-ink-surface");
+    expect(bars[1].querySelector(".bg-mint")).toBeNull();
+  });
+
   it("puts the zero line between gains and losses", () => {
     const { container } = render(<GhostBarChart data={data} />);
     const rule = container.querySelector(".absolute.inset-x-0") as HTMLElement;

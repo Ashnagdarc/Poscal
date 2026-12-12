@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 
 import { HomeSummary } from "./HomeSummary";
@@ -40,6 +40,7 @@ const renderSummary = () =>
 describe("HomeSummary", () => {
   beforeEach(() => {
     document.body.innerHTML = "";
+    localStorage.removeItem("monthlyGoalAmount");
     auth.user = { id: "u1", full_name: "Daniel Ash" };
     journal.activeJournalId = "j1";
     journal.isLoading = false;
@@ -117,5 +118,35 @@ describe("HomeSummary", () => {
     expect(screen.getByRole("img")).toHaveAccessibleName(
       "Net P&L by month: Oct +$310.90, Nov $0.00, Dec $0.00",
     );
+  });
+
+  it("asks for a goal before it draws one", () => {
+    renderSummary();
+
+    expect(screen.getByRole("button", { name: /Set a monthly goal/ })).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("tracks the month against the goal the reader set", () => {
+    series.months = [month("Nov", 0, 2), month("Dec", 1280, 6)];
+    renderSummary();
+
+    fireEvent.click(screen.getByRole("button", { name: /Set a monthly goal/ }));
+    fireEvent.change(screen.getByLabelText(/Monthly goal/), { target: { value: "2000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "64");
+    expect(screen.getByText("$2,000.00")).toBeInTheDocument();
+    expect(screen.getByText("$720.00 remaining")).toBeInTheDocument();
+    expect(localStorage.getItem("monthlyGoalAmount")).toBe("2000");
+  });
+
+  it("shows nothing owed once the month passes the goal", () => {
+    series.months = [month("Dec", 2400, 9)];
+    localStorage.setItem("monthlyGoalAmount", "2000");
+    renderSummary();
+
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "100");
+    expect(screen.getByText("Goal reached")).toBeInTheDocument();
   });
 });
