@@ -87,7 +87,8 @@ export async function sendBrevoEmail(message: BrevoEmailMessage): Promise<string
   });
 
   if (!response.ok) {
-    console.error(`[brevo] transactional email request failed: ${response.status}`);
+    const detail = (await response.text().catch(() => "")).slice(0, 500);
+    console.error(`[brevo] transactional email request failed: ${response.status} ${detail}`);
     if (response.status === 429 || response.status === 402) {
       throw new BrevoEmailError(
         "Email sending is temporarily unavailable because of a rate limit or quota.",
